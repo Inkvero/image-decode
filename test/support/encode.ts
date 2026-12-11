@@ -4,6 +4,7 @@
 // Writes scan data bit by bit with the tables of jpeg.ts (`dcTable`, `acTable`): DC category c is the 4-bit code c,
 // and an AC symbol is the 8-bit code of its index in AC_SYMBOLS. Enough to make exact blocks, and exact damage.
 
+import { ZIGZAG } from '../../src/idct.ts';
 import { AC_SYMBOLS, jpeg, mcuCount, YCC_420, type JpegOptions } from './jpeg.ts';
 
 /** The category (bit size) of a coefficient value (T.81 F.1.2.1). */
@@ -128,3 +129,39 @@ export function decodableJpeg(options: Omit<JpegOptions, 'data'> & { seed?: numb
   writers.push(w);
   return jpeg({ ...options, width, height, components, restartInterval: interval, data: intervals(...writers) });
 }
+
+/** The [run, value] pairs of 63 AC coefficients given in natural (row-major) order, read in zigzag order. */
+export function acRuns(natural: readonly number[]): [number, number][] {
+  const pairs: [number, number][] = [];
+  let run = 0;
+  for (let k = 1; k < 64; k += 1) {
+    const value = natural[ZIGZAG[k]!]!;
+    if (value === 0) run += 1;
+    else {
+      pairs.push([run, value]);
+      run = 0;
+    }
+  }
+  return pairs;
+}
+
+/**
+ * A block whose dequantised coefficients (natural order, `scale` times the quantised values) are concentrated in
+ * two columns (or, `transposed`, two rows) `a` and `b`, shaped so that the first pass of the inverse DCT puts its
+ * largest value at `at` in both: the case that drives the sum of two values in the second pass to its largest.
+ * `norm` is the square root of the energy wanted before rounding.
+ */
+export function twoLineBlock(norm: number, a: number, b: number, at: number, transposed = false): number[] {
+  const out = new Array<number>(64).fill(0);
+  const amplitude = norm / Math.SQRT2;
+  for (const line of [a, b]) {
+    for (let v = 0; v < 8; v += 1) {
+      const value = Math.round(amplitude * 0.5 * (v === 0 ? Math.SQRT1_2 : 1) * Math.cos(((2 * at + 1) * v * Math.PI) / 16));
+      out[transposed ? line * 8 + v : v * 8 + line] = value;
+    }
+  }
+  return out;
+}
+
+/** The energy (sum of squares) of a block. */
+export const energyOf = (block: readonly number[]): number => block.reduce((sum, x) => sum + x * x, 0);

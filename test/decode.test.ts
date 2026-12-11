@@ -234,12 +234,12 @@ describe('damaged scan data ends in DAMAGED, with a name', () => {
   });
 
   it(`accepts a luma block at the energy bound (${MAX_BLOCK_ENERGY}) and refuses one past it`, async () => {
-    expect(MAX_BLOCK_ENERGY).toBe(2896 * 2896);
-    const at = await decode(greyFile(16, 8, new BitWriter().block(2047).block(849).bytes()));
+    expect(MAX_BLOCK_ENERGY).toBe(2047 * 2047);
+    const at = await decode(greyFile(16, 8, new BitWriter().block(2047).block(0).bytes()));
     expect(at.data[8]).toBe(255);
-    const over = await expectCode(decode(greyFile(16, 8, new BitWriter().block(2047).block(850).bytes())), 'DAMAGED');
+    const over = await expectCode(decode(greyFile(16, 8, new BitWriter().block(2047).block(1).bytes())), 'DAMAGED');
     expect(over.details.reason).toBe('coefficient-range');
-    const negative = await expectCode(decode(greyFile(16, 8, new BitWriter().block(-2047).block(-850).bytes())), 'DAMAGED');
+    const negative = await expectCode(decode(greyFile(16, 8, new BitWriter().block(-2047).block(-1).bytes())), 'DAMAGED');
     expect(negative.details.reason).toBe('coefficient-range');
   });
 

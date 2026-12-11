@@ -53,12 +53,26 @@ export const MAX_HUFFMAN_SYMBOLS = 256;
 export const MAX_BLOCKS_PER_MCU = 10;
 
 /**
- * The most energy (sum of squared dequantised coefficients) a luma block may have: 2,896 squared. An 8-bit block
- * has at most 1,024 squared (its samples are -128 to 127), and quantisation adds at most 4 x 255 to the square root,
- * so a block from an encoder stays below about 2,050 squared. The bound keeps every step of the inverse DCT exact,
- * here and in the decoders that use 16-bit intermediate values, so a block past it is refused, not decoded.
+ * The most energy a luma block may have: the sum of the squares of its dequantised coefficients, at most 2,047
+ * squared. Within it, the integer inverse DCT gives the same samples as the SIMD versions of the same method, which
+ * keep some intermediate values in 16 bits (libjpeg-turbo's NEON, SSE2 and AVX2 code):
+ *
+ * - Write N for the square root of the energy (the norm of the block). The first pass maps each column x of the
+ *   block to 8 values, each a fixed linear form in x divided by 2^11 and rounded. The largest of the eight forms,
+ *   with the 13-bit constants used here, has a norm of 11.31382 x 2^11 (the exact transform has 4 x sqrt(8), about
+ *   11.31371), so each first-pass value is at most 11.31382 x |x| + 1/2 in size.
+ * - A first-pass value is at most 11.31382 x N + 1/2: within 16 bits while N <= 2,896.
+ * - The second pass adds or subtracts two first-pass values of one row, from two columns x and y: at most
+ *   11.31382 x (|x| + |y|) + 1 <= 11.31382 x sqrt(2) x N + 1 = 16.00011 x N + 1. Within 16 bits (32,767) while
+ *   N <= 2,047.85. That is the tightest step, so the bound is 2,047.
+ * - In the first pass, a sum of two dequantised coefficients is at most sqrt(2) x N, about 2,895: far inside 16 bits.
+ *
+ * Real images stay far below it: the coefficients of 8-bit samples (-128 to 127 after the level shift) have a norm
+ * of at most 8 x 128 = 1,024, and quantisation moves each coefficient by at most half its quantisation value, so by
+ * at most half the norm of the table (at most 4 x 255 = 1,020, for a table of 255 everywhere). Scans and harsh test
+ * patterns written by encoders measure up to about 1,140.
  */
-export const MAX_BLOCK_ENERGY: number = 2_896 * 2_896;
+export const MAX_BLOCK_ENERGY: number = 2_047 * 2_047;
 
 /** The bytes the scan data is read in between two checks of the time limit and the abort signal. */
 export const SCAN_CHUNK = 65_536;

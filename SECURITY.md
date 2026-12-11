@@ -41,7 +41,9 @@ the output is allocated. The decoder reads only the scan data the parser delimit
   the number of blocks (counted by the tests); fill bytes, segments and their bytes are capped.
 - *Silent wrong pixels.* Damaged scan data is refused, never concealed: every case for which libjpeg-turbo's
   `djpeg` gives a warning is a refusal here, and the luma that is returned equals `djpeg -grayscale` pixel for
-  pixel. Blocks whose coefficients could not come from 8-bit samples are refused (`coefficient-range`).
+  pixel (libjpeg-turbo's default build, with its SIMD inverse DCT). Luma blocks past an energy bound at which the
+  16-bit steps of that SIMD code could overflow are refused (`coefficient-range`): the bound is derived in
+  [docs/api.md](docs/api.md#the-energy-bound), and real images stay far below it.
 - *Leaks of file content.* Errors carry codes, fixed words and numbers only.
 
 Nothing in a file is executed, no file or network access happens, and nothing is written. There are no runtime
@@ -54,6 +56,9 @@ swapped segments, length fields, Huffman tables, restart markers, bytes after `E
 parser and the decoder run behind proxies that fail the test on any read outside the input or the scan data.
 
 **Known limits.**
+
+- *Calls at the same time share the process.* The limits apply to one call; a caller that decodes several images at
+  once bounds the number itself (eight at once kept the event loop waiting about 100 ms in a measurement).
 
 - *It is not an isolation boundary.* The call runs on the thread that makes it, and its memory is that of the
   process. For hard isolation, run untrusted decodes in a child process with its own memory limit.

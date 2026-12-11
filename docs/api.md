@@ -31,7 +31,8 @@ accepted form and the limits, and decodes the luma; it resolves to the image or 
 `ImageDecodeError`, never with another error and never with a partial image.
 
 Options are checked strictly: an unknown key, a limit that is not a whole number from 1 to its hard maximum, or a
-signal that is not an `AbortSignal` is `INVALID_ARGUMENT`, with `details.path` naming it (for example
+signal that is not a real `AbortSignal` (one made by an `AbortController`, `AbortSignal.abort()`, `AbortSignal.timeout()`
+or `AbortSignal.any()`; an object of the same shape is not one) is `INVALID_ARGUMENT`, with `details.path` naming it (for example
 `options.limits.maxPixels`). An already aborted signal rejects with `ABORTED` at once.
 
 ## Limits
@@ -50,7 +51,7 @@ const defaultLimits: Readonly<DecodeLimits>; // frozen
 Fixed caps, not options (named in `details.limit` when reached): `maxSegments` (256 marker segments from `SOI` to
 the scan header) and `maxHeaderBytes` (1,000,000 bytes from `SOI` to the end of the scan header). Fixed rules: at most
 256 symbols in a Huffman table, table numbers 0 to 3, at most 16 bytes after `EOI`, and the energy bound of luma
-blocks (2,896 squared).
+blocks (2,047 squared, [below](#the-energy-bound)).
 
 ## Errors
 
@@ -102,8 +103,36 @@ where `djpeg` decodes without a warning:
 | `coefficient-overrun` | no warning: it writes the coefficient to the last place of the block |
 | `coefficient-range` | no warning |
 | `restart-order`, `restart-count` | "Corrupt JPEG data: found marker 0x… instead of RSTn", or "N extraneous bytes before marker" |
-| `jfif-version` | "Warning: unknown JFIF revision number" |
+| `jfif-version` | "Warning: unknown JFIF revision number" (also for major version 2) |
 | `color-transform` (an Adobe segment) | "Unknown Adobe color transform code" for transforms other than 0 to 2; no warning otherwise |
 | `entropy-data` (fill bytes before a stuffed zero) | no warning: it reads them as a stuffed `FF` |
 
 The mutation test checks the first sentence on 20,000 mutated files for every change.
+
+## The energy bound
+
+A luma block is decoded only when the energy of its dequantised coefficients (the sum of their squares) is at most
+2,047 squared; past it the file is `DAMAGED` (`coefficient-range`). Write N for the norm of the block (the square
+root of its energy). The bound is the largest N for which the 16-bit steps of libjpeg-turbo's SIMD accurate-integer
+inverse DCT (NEON, SSE2, AVX2) provably stay in range, so that its samples equal these:
+
+1. The first pass turns each column x of the block into 8 values, each a fixed linear form in x (with the 13-bit
+   constants of the method) divided by 2^11 and rounded. The largest of the 8 forms has a norm of 11.31382 x 2^11
+   (the exact transform: 4 x sqrt(8), about 11.31371), so each value is at most 11.31382 x |x| + 1/2 in size, and at
+   most 11.31382 x N + 1/2: within 16 bits (32,767) while N <= 2,896.
+2. The second pass adds or subtracts two first-pass values of one row, from two columns x and y. That is at most
+   11.31382 x (|x| + |y|) + 1 <= 11.31382 x sqrt(2) x N + 1 = 16.00011 x N + 1, within 16 bits while
+   N <= 2,047.85. This is the tightest step.
+3. In the first pass, a sum of two dequantised coefficients is at most sqrt(2) x N, about 2,895; each dequantised
+   coefficient alone is at most N. Both far inside 16 bits.
+
+So the bound is 2,047 squared (N <= 2,047). The worst case of step 2 is two columns (or, after the first pass, two
+rows) whose first-pass values peak at the same place: the tests decode such blocks just inside the bound, for every
+pair of columns and of rows and every place of the peak, and require the samples to equal `djpeg`'s; and they
+refuse such blocks from 2,048 up. With the earlier bound of 2,896, blocks of this shape from a norm of about 2,048.4
+gave samples that differ from `djpeg`'s on arm64, where its second pass adds two values in 16 bits.
+
+An 8-bit image never comes near: its coefficients have a norm of at most 8 x 128 = 1,024 (the samples are -128 to 127
+after the level shift, and the transform keeps the norm), and quantisation moves each coefficient by at most half its
+quantisation value, so the norm by at most half the norm of the table: at most 1,020, for a table of 255 everywhere.
+

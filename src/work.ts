@@ -18,6 +18,8 @@ export class Work {
   private readonly started: number;
   checkpoints = 0;
   steps = 0;
+  /** Blocks of 8 x 8 coefficients decoded (every component). */
+  blocks = 0;
 
   constructor(limits: DecodeLimits, signal: AbortSignal | undefined, now: () => number = () => performance.now()) {
     this.limits = limits;

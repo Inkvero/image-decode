@@ -27,6 +27,7 @@ import {
   YCC_422,
   YCC_444,
 } from './support/jpeg.ts';
+import { decodableJpeg } from './support/encode.ts';
 import { guarded, parse } from './support/parse.ts';
 import { expectCode, expectThrows } from './support/tools.ts';
 
@@ -219,10 +220,11 @@ describe('the marker parser accepts the baseline form', () => {
   });
 });
 
-describe('decodeJpegLuma before decoding is implemented', () => {
-  it('parses the file, then rejects with INTERNAL not-implemented', async () => {
-    const error = await expectCode(decodeJpegLuma(jpeg()), 'INTERNAL');
-    expect(error.details).toEqual({ reason: 'not-implemented' });
+describe('decodeJpegLuma', () => {
+  it('parses the file, then decodes its scan data', async () => {
+    expect((await decodeJpegLuma(decodableJpeg())).data.length).toBe(256);
+    // Filler scan data passes the parser and fails in the decoder.
+    expect((await expectCode(decodeJpegLuma(jpeg()), 'DAMAGED')).details.reason).toMatch(/^(scan-|huffman-|coefficient-)/);
   });
 
   it('reports what the parser finds first', async () => {

@@ -10,7 +10,9 @@ import { decodeJpegLuma } from '../src/index.ts';
 import { DEFAULT_LIMITS, MAX_SEGMENTS, MAX_TRAILING_BYTES, SCAN_CHUNK } from '../src/limits.ts';
 import { parseJpeg } from '../src/parse.ts';
 import { runSync, Work } from '../src/work.ts';
-import { adobe, app, concat, GREY, jpeg, YCC_420, YCC_422, YCC_444 } from './support/jpeg.ts';
+import { decodeLuma } from '../src/decode.ts';
+import { decodableJpeg } from './support/encode.ts';
+import { adobe, app, concat, GREY, YCC_420, YCC_422, YCC_444 } from './support/jpeg.ts';
 import { guarded, OutOfBounds } from './support/parse.ts';
 
 const SEED = Number(process.env.FUZZ_SEED ?? 1);
@@ -29,11 +31,11 @@ function random(seed: number): () => number {
 }
 
 const SEEDS: Uint8Array[] = [
-  jpeg({ width: 17, height: 9, components: GREY }),
-  jpeg({ width: 64, height: 48, components: YCC_420, restartInterval: 3 }),
-  jpeg({ width: 40, height: 24, components: YCC_422, restartInterval: 1, bytesPerInterval: 2 }),
-  jpeg({ width: 33, height: 17, components: YCC_444, before: [app(1, 30), app('COM', 5)], trailing: [0x51, 0x40] }),
-  jpeg({ width: 24, height: 24, components: [{ id: 1, h: 2, v: 2, tq: 0 }], before: [adobe(0)], data: [0xff, 0x00, 1, 0xff, 0xff] }),
+  decodableJpeg({ width: 17, height: 9, components: GREY, seed: 1 }),
+  decodableJpeg({ width: 64, height: 48, components: YCC_420, restartInterval: 3, seed: 2 }),
+  decodableJpeg({ width: 40, height: 24, components: YCC_422, restartInterval: 1, seed: 3 }),
+  decodableJpeg({ width: 33, height: 17, components: YCC_444, before: [app(1, 30), app('COM', 5)], trailing: [0x51, 0x40], seed: 4 }),
+  decodableJpeg({ width: 24, height: 24, components: [{ id: 1, h: 2, v: 2, tq: 0 }], before: [adobe(0)], seed: 5 }),
 ];
 
 const MARKERISH = [0x00, 0x01, 0xff, 0xd0, 0xd7, 0xd8, 0xd9, 0xda, 0xdb, 0xdc, 0xdd, 0xc0, 0xc1, 0xc2, 0xc4, 0xcc, 0xe0, 0xee, 0xfe];
@@ -135,7 +137,22 @@ describe(`${CASES} seeded mutations of valid files (seed ${SEED})`, () => {
         expect([1, 3]).toContain(frame.components.length);
         expect(frame.entropyStart).toBeLessThan(frame.entropyEnd);
         expect(frame.entropyEnd).toBeLessThanOrEqual(bytes.length - 2);
+        // The decoder reads only the scan data.
+        const window = new Proxy(bytes, {
+          get(target, key) {
+            if (key === 'length') return target.length;
+            const index = Number(key);
+            if (typeof key !== 'string' || !Number.isInteger(index) || index < frame.entropyStart || index >= frame.entropyEnd) throw new OutOfBounds(`decoder read of ${String(key)}`);
+            return target[index];
+          },
+        });
         outcome = 'parsed';
+        const blocksBefore = work.blocks;
+        const luma = runSync(decodeLuma(window, frame, work));
+        expect(luma.length).toBe(frame.width * frame.height);
+        const perMcu = frame.interleaved ? frame.components.reduce((n, c) => n + c.h * c.v, 0) : 1;
+        expect(work.blocks - blocksBefore).toBe(frame.mcuCount * perMcu);
+        outcome = 'decoded';
       } catch (error) {
         if (error instanceof OutOfBounds) throw new Error(`case ${n}: ${error.message}`);
         if (!(error instanceof ImageDecodeError)) throw new Error(`case ${n}: ${String(error)}`);
@@ -148,7 +165,7 @@ describe(`${CASES} seeded mutations of valid files (seed ${SEED})`, () => {
       outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
     }
     // The mutations reach both outcomes and many different refusals.
-    expect(outcomes.get('parsed') ?? 0).toBeGreaterThan(CASES / 50);
+    expect(outcomes.get('decoded') ?? 0).toBeGreaterThan(CASES / 50);
     expect(outcomes.size).toBeGreaterThan(20);
     // A bounded run: small files, linear work.
     expect(performance.now() - started).toBeLessThan(30_000);
@@ -173,17 +190,17 @@ describe(`${CASES} seeded mutations of valid files (seed ${SEED})`, () => {
     }
   });
 
-  it('reject through the public function with ImageDecodeError only, INTERNAL only for the missing decoder', async () => {
+  it('end through the public function in luma or an ImageDecodeError, never INTERNAL', async () => {
     const next = random(SEED + 1);
     for (let n = 0; n < Math.min(CASES, 1_000); n += 1) {
       const bytes = mutate(SEEDS[n % SEEDS.length]!, next);
       try {
-        await decodeJpegLuma(bytes);
-        throw new Error(`case ${n} resolved`);
+        const image = await decodeJpegLuma(bytes);
+        expect(image.data.length).toBe(image.width * image.height);
       } catch (error) {
         expect(error, `case ${n}`).toBeInstanceOf(ImageDecodeError);
         const e = error as ImageDecodeError;
-        if (e.code === 'INTERNAL') expect(e.details.reason, `case ${n}`).toBe('not-implemented');
+        expect(e.code, `case ${n}`).not.toBe('INTERNAL');
       }
     }
   });

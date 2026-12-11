@@ -84,6 +84,16 @@ export type DamagedReason =
   | 'entropy-data'
   /** A marker other than `EOI` after the scan data. */
   | 'marker-after-scan'
+  /** Scan data that ends (at a restart marker or at the end) before the last MCU of its interval is complete. */
+  | 'scan-underrun'
+  /** Whole bytes of scan data left after the last MCU of a restart interval or of the image. */
+  | 'scan-overrun'
+  /** A Huffman code that is not in its table. */
+  | 'huffman-code'
+  /** A run of zeros or a coefficient past the 64 of a block. */
+  | 'coefficient-overrun'
+  /** A luma block whose dequantised coefficients have more energy than 8-bit samples can give (see the README). */
+  | 'coefficient-range'
   /** More than 16 bytes after the end-of-image marker. */
   | 'trailing-data'
   /** No scan before the end-of-image marker. */
@@ -103,7 +113,7 @@ export interface ImageDecodeErrorDetails {
   /** A byte offset in the file, where one helps (`DAMAGED`, `UNSUPPORTED`). */
   offset?: number;
   /** What was found (`UNSUPPORTED`, `DAMAGED`), or what failed (`INTERNAL`), from a fixed list of words. */
-  reason?: UnsupportedReason | DamagedReason | 'not-implemented' | (string & {});
+  reason?: UnsupportedReason | DamagedReason | (string & {});
   /** The option at fault (`INVALID_ARGUMENT`). */
   path?: string;
 }

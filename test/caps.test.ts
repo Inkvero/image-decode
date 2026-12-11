@@ -4,6 +4,7 @@
 import { decodeJpegLuma } from '../src/index.ts';
 import { MAX_HEADER_BYTES, MAX_SEGMENTS, MAX_TRAILING_BYTES } from '../src/limits.ts';
 import { AC_SYMBOLS, app, concat, dcTable, dht, dqt, dri, EOI, GREY, huffmanTable, jpeg, scanStart, segment, sof, SOI, sos, YCC_420 } from './support/jpeg.ts';
+import { decodableJpeg } from './support/encode.ts';
 import { parse } from './support/parse.ts';
 import { expectCode, expectThrows } from './support/tools.ts';
 
@@ -45,8 +46,8 @@ describe('every cap, at the cap and one over', () => {
   });
 
   it('maxBytes: the input size, checked before anything else', async () => {
-    const bytes = jpeg();
-    expect((await expectCode(decodeJpegLuma(bytes, { limits: { maxBytes: bytes.length } }), 'INTERNAL')).details.reason).toBe('not-implemented');
+    const bytes = decodableJpeg();
+    expect((await decodeJpegLuma(bytes, { limits: { maxBytes: bytes.length } })).width).toBe(16);
     const error = await expectCode(decodeJpegLuma(bytes, { limits: { maxBytes: bytes.length - 1 } }), 'LIMIT_EXCEEDED');
     expect(error.details).toEqual({ limit: 'maxBytes', value: bytes.length - 1 });
   });

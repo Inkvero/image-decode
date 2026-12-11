@@ -52,5 +52,13 @@ export const MAX_HUFFMAN_SYMBOLS = 256;
 /** The most blocks one MCU of an interleaved scan may hold (T.81 B.2.3). */
 export const MAX_BLOCKS_PER_MCU = 10;
 
+/**
+ * The most energy (sum of squared dequantised coefficients) a luma block may have: 2,896 squared. An 8-bit block
+ * has at most 1,024 squared (its samples are -128 to 127), and quantisation adds at most 4 x 255 to the square root,
+ * so a block from an encoder stays below about 2,050 squared. The bound keeps every step of the inverse DCT exact,
+ * here and in the decoders that use 16-bit intermediate values, so a block past it is refused, not decoded.
+ */
+export const MAX_BLOCK_ENERGY: number = 2_896 * 2_896;
+
 /** The bytes the scan data is read in between two checks of the time limit and the abort signal. */
 export const SCAN_CHUNK = 65_536;

@@ -15,7 +15,13 @@ factorisation, constants and their names, and order of steps. Changes from it:
 only the 8 x 8 transform is kept (no scaled sizes); dequantisation is done by
 the caller; the samples are clamped to 0..255 directly instead of through a
 range-limit table (as libjpeg-turbo's SIMD versions of the method clamp them);
-and the caller refuses blocks whose energy is past a bound (see docs/api.md).
+the caller refuses blocks whose energy is past a bound (see docs/api.md); the
+second pass has no shortcut for rows without AC terms (the first pass keeps
+its shortcut for such columns); the output can be a partial block (only the
+columns and rows inside the image); the constants are computed from their
+cosine formulas (the same values); the arithmetic uses JavaScript numbers and
+integer operators instead of the C types and macros; and the caller has a
+shortcut of its own for blocks with only a DC coefficient (the same samples).
 
 That code is covered by the Independent JPEG Group's licence, whose terms and
 no-warranty notice are in README.ijg, included unaltered with this package:

@@ -1,5 +1,14 @@
 // Copyright 2026 The Inkvero Authors
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND IJG
+//
+// The lines of jidctint.c in libjpeg-turbo 3.2.1, which this file follows:
+// This file was part of the Independent JPEG Group's software:
+// Copyright (C) 1991-1998, Thomas G. Lane.
+// Modification developed 2002-2018 by Guido Vollbeding.
+// libjpeg-turbo Modifications:
+// Copyright (C) 2015, 2020, 2022, 2026, D. R. Commander.
+// For conditions of distribution and use, see the accompanying README.ijg
+// file.
 
 // The inverse DCT of one 8 x 8 block, in integers. A TypeScript translation of jpeg_idct_islow in jidctint.c of the
 // Independent JPEG Group's software, as carried in libjpeg-turbo: see NOTICE and README.ijg for its origin, its

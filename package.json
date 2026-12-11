@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "A Node library that decodes untrusted baseline JPEG images to 8-bit luma under fixed limits, and refuses every other form by name.",
-  "license": "Apache-2.0",
+  "license": "Apache-2.0 AND IJG",
   "author": "Afzal Ahmad",
   "repository": {
     "type": "git",

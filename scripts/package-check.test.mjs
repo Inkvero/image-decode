@@ -35,6 +35,15 @@ const EXPORTS = [
   "defaultLimits",
 ];
 
+/** The banner the build puts at the top of dist/index.mjs. */
+const BANNER = `/*!
+ * @inkvero/image-decode. Copyright 2026 The Inkvero Authors. Apache-2.0 AND IJG:
+ * this file is licensed under the Apache License 2.0, except for the inverse DCT, which follows the Independent
+ * JPEG Group's software and is covered by its licence. This software is based in part on the work of the
+ * Independent JPEG Group. See LICENSE, NOTICE and README.ijg in this package.
+ */
+`;
+
 /** A grey 16 x 8 baseline JPEG of two flat blocks: luma 138 on the left half, 148 on the right. */
 const GREY_16x8 =
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/xADSAAAAAAwAAAAAAAAAAAAAAAAAAQIDBAUGBwgJCgsQAAAAAAAAAKIAAAAAAAAAAADwAQIDBAUGBwgJChESExQVFhcYGRohIiMkJSYnKCkqMTIzNDU2Nzg5OkFCQ0RFRkdISUpRUlNUVVZXWFlaYWJjZGVmZ2hpanFyc3R1dnd4eXqBgoOEhYaHiImKkZKTlJWWl5iZmqGio6SlpqeoqaqxsrO0tba3uLm6wcLDxMXGx8jJytHS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/AAAsIAAgAEAEBEQD/2gAIAQEAAD8AegAPQAP/2Q==";
@@ -60,6 +69,14 @@ after(() => {
 describe("the packed package", () => {
   it("holds exactly the build, the licence, the notice, the IJG README, the README and package.json", () => {
     assert.deepEqual(tarball.files, [...FILES].sort());
+  });
+
+  it("starts its built code with the licence banner, which names both licences", () => {
+    const unpacked = join(dir, "unpacked");
+    mkdirSync(unpacked);
+    execFileSync("tar", ["-xzf", tarball.file, "-C", unpacked]);
+    const code = readFileSync(join(unpacked, "package", "dist", "index.mjs"), "utf8");
+    assert.ok(code.startsWith(BANNER), `dist/index.mjs starts with: ${JSON.stringify(code.slice(0, 200))}`);
   });
 
   it("declares exactly the public names", () => {

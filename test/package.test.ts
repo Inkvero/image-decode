@@ -37,6 +37,6 @@ describe('package.json', () => {
 
   it('publishes only the build, the licence, the notice and the IJG README the notice refers to', () => {
     expect(manifest.files).toEqual(['dist', 'LICENSE', 'NOTICE', 'README.ijg']);
-    expect(manifest.license).toBe('Apache-2.0');
+    expect(manifest.license).toBe('Apache-2.0 AND IJG');
   });
 });

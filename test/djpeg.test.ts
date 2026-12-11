@@ -4,7 +4,9 @@
 // The luma of files written by libjpeg-turbo's cjpeg, compared pixel by pixel with what its djpeg decodes
 // (`djpeg -grayscale`, the accurate integer method it uses by default). The images are made here: edges, gradients,
 // noise and saturated areas, so that the clamping is reached too. The comparison must be exact.
-// DIFF_SEED and DIFF_CASES change the run: `DIFF_SEED=3 DIFF_CASES=2000 npx vitest run test/djpeg.test.ts`.
+// The full budget, 2,000 files, runs in CI (where the CI environment variable is set) and with FULL_BUDGET=1; a local
+// run without it takes a fixed subset of 500. DIFF_SEED and DIFF_CASES change the run:
+// `DIFF_SEED=3 DIFF_CASES=5000 npx vitest run test/djpeg.test.ts`.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -13,7 +15,8 @@ import { decodeJpegLuma } from '../src/index.ts';
 import { hasTool, withTempDir } from './support/tools.ts';
 
 const SEED = Number(process.env.DIFF_SEED ?? 1);
-const CASES = Number(process.env.DIFF_CASES ?? 500);
+const FULL = Boolean(process.env.CI) || process.env.FULL_BUDGET === '1';
+const CASES = Number(process.env.DIFF_CASES ?? (FULL ? 2_000 : 500));
 
 function random(seed: number): () => number {
   let a = seed >>> 0;

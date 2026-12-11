@@ -8,7 +8,8 @@
 import { DEFAULT_LIMITS, MAX_SEGMENTS, SCAN_CHUNK } from '../src/limits.ts';
 import { parseJpeg } from '../src/parse.ts';
 import { runSync, Work } from '../src/work.ts';
-import { app, concat, GREY, jpeg, scanData } from './support/jpeg.ts';
+import { decodeLuma } from '../src/decode.ts';
+import { app, concat, countsAt, dht, dqt, EOI, GREY, huffmanTable, jfif, jpeg, scanData, scanOf, sof, SOI, sos, YCC_420, YCC_422, YCC_444, type Component } from './support/jpeg.ts';
 import { parseWith } from './support/parse.ts';
 import { expectThrows } from './support/tools.ts';
 
@@ -58,5 +59,30 @@ describe('the work is linear in the size of the input', () => {
     const before = process.memoryUsage().arrayBuffers;
     expect(expectThrows(() => parseWith(bomb), 'LIMIT_EXCEEDED').details.limit).toBe('maxSide');
     expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(1_000_000);
+  });
+});
+
+describe('the work per megapixel, pinned as counts', () => {
+  // A 1024 x 1024 image (one megapixel, 2^20 pixels) in each sampling, every block 2 bits (one 1-bit code for DC
+  // category 0, one for EOB). The decoder decodes each block once and checks the budget once per MCU row; these
+  // numbers change only when the work does.
+  const dc = huffmanTable(0, 0, countsAt(1, 1), [0]);
+  const ac = huffmanTable(1, 0, countsAt(1, 1), [0x00]);
+  const cases: [string, Component[], number, number][] = [
+    ['grey', GREY, 16_384, 128],
+    ['4:2:0', YCC_420, 24_576, 64],
+    ['4:2:2', YCC_422, 32_768, 128],
+    ['4:4:0', [{ id: 1, h: 1, v: 2, tq: 0 }, { id: 2, h: 1, v: 1, tq: 0 }, { id: 3, h: 1, v: 1, tq: 0 }], 32_768, 64],
+    ['4:4:4', YCC_444, 49_152, 128],
+  ];
+  it.each(cases)('%s: %i blocks and %i checks while decoding', (_name, components, blocks, rows) => {
+    const bytes = concat(SOI, jfif(), dqt(0), dqt(1), dht(dc, ac, huffmanTable(0, 1, countsAt(1, 1), [0]), huffmanTable(1, 1, countsAt(1, 1), [0x00])), sof(1_024, 1_024, components), sos(scanOf(components)), new Uint8Array(blocks / 4), EOI);
+    const { frame, work } = parseWith(bytes);
+    const parsed = work.checkpoints;
+    const luma = runSync(decodeLuma(bytes, frame, work));
+    expect(luma.length).toBe(1_048_576);
+    expect(work.blocks).toBe(blocks);
+    expect(work.checkpoints - parsed).toBe(rows);
+    expect(parsed).toBe(6);
   });
 });

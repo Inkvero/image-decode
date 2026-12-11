@@ -39,7 +39,7 @@ export function mutate(source: Uint8Array, next: () => number): Uint8Array {
     const at = pick(bytes.length);
     const starts = segmentStarts(bytes);
     const segmentAt = starts.length > 0 ? starts[pick(starts.length)]! : 2;
-    switch (pick(16)) {
+    switch (pick(17)) {
       case 0: // a random byte
         bytes = bytes.slice();
         bytes[at] = pick(256);
@@ -144,6 +144,28 @@ export function mutate(source: Uint8Array, next: () => number): Uint8Array {
         } else if (from < bytes.length - 2) {
           const at = from + pick(bytes.length - 2 - from);
           bytes = concat(bytes.subarray(0, at), [0xff, 0xd0 + pick(8)], bytes.subarray(at));
+        }
+        break;
+      }
+      case 15: {
+        // a byte inside a segment, the kind of segment chosen first (APPn and COM, DQT, DHT, DRI, SOF, SOS), so that
+        // every kind is reached as often as the others: a random value, or one more or one less
+        const kinds = new Map<number, number[]>();
+        for (const at of starts) {
+          const m = bytes[at + 1]!;
+          const kind = m >= 0xe0 && m <= 0xef ? 0xe0 : m;
+          kinds.set(kind, [...(kinds.get(kind) ?? []), at]);
+        }
+        const groups = [...kinds.values()];
+        if (groups.length > 0) {
+          const group = groups[pick(groups.length)]!;
+          const at = group[pick(group.length)]!;
+          const length = (bytes[at + 2]! << 8) | bytes[at + 3]!;
+          const where = at + 4 + pick(Math.max(1, Math.min(length - 2, 64)));
+          if (where < bytes.length) {
+            bytes = bytes.slice();
+            bytes[where] = next() < 0.5 ? pick(256) : (bytes[where]! + (next() < 0.5 ? 1 : 255)) & 0xff;
+          }
         }
         break;
       }

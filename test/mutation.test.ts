@@ -18,8 +18,8 @@ import { decodeJpegLuma } from '../src/index.ts';
 import { DEFAULT_LIMITS, MAX_SEGMENTS, SCAN_CHUNK } from '../src/limits.ts';
 import { parseJpeg } from '../src/parse.ts';
 import { runSync, Work } from '../src/work.ts';
-import { decodableJpeg } from './support/encode.ts';
-import { app, GREY, YCC_420, YCC_444 } from './support/jpeg.ts';
+import { acRuns, BitWriter, decodableJpeg, energyOf, twoLineBlock } from './support/encode.ts';
+import { acTable, app, concat, dcTable, dht, dqt, EOI, GREY, jfif, sof, SOI, sos, YCC_420, YCC_444 } from './support/jpeg.ts';
 import { mutate, random } from './support/mutate.ts';
 import { guarded, OutOfBounds } from './support/parse.ts';
 import { hasTool, withTempDir } from './support/tools.ts';
@@ -27,6 +27,8 @@ import { hasTool, withTempDir } from './support/tools.ts';
 const SEED = Number(process.env.MUTATION_SEED ?? 1);
 const FULL = Boolean(process.env.CI) || process.env.FULL_BUDGET === '1';
 const CASES = Number(process.env.MUTATION_CASES ?? (FULL ? 20_000 : 2_000));
+/** Files of extreme blocks, written directly (byte mutations of encoder output never reach that range). */
+const EXTREME_CASES = Number(process.env.EXTREME_CASES ?? (FULL ? 3_000 : 500));
 /** Files handed to one shell that runs djpeg on each of them. */
 const BATCH = 500;
 /** The most time one case may take here (both runs of this library together). */
@@ -139,58 +141,116 @@ function djpegAll(files: Uint8Array[]): Theirs[] {
 
 const available = hasTool('cjpeg') && hasTool('djpeg');
 
-describe.skipIf(!available)(`${CASES} seeded mutations, decoded here and by djpeg (seed ${SEED})`, () => {
-  it('end in a typed refusal, or in luma equal to djpeg on a file djpeg decodes without a warning', async () => {
-    const sources = seeds();
-    const next = random(SEED);
-    const counts = { decodedExact: 0, refusedDjpegClean: 0, refusedDjpegWarnedOrFailed: 0, failures: 0 };
-    const failures: string[] = [];
-    const reasons = new Map<string, number>();
-    let slowest = 0;
-    for (let first = 0; first < CASES; first += BATCH) {
-      const files: Uint8Array[] = [];
-      for (let n = first; n < Math.min(CASES, first + BATCH); n += 1) files.push(mutate(sources[n % sources.length]!, next));
-      const theirs = djpegAll(files);
-      for (let k = 0; k < files.length; k += 1) {
-        const n = first + k;
-        const bytes = files[k]!;
-        const started = performance.now();
-        const ours = guardedRun(bytes, n);
-        let viaApi: Ours;
-        try {
-          viaApi = { luma: (await decodeJpegLuma(bytes)).data, error: null };
-        } catch (error) {
-          if (!(error instanceof ImageDecodeError)) throw new Error(`case ${n}: ${String(error)}`);
-          viaApi = { luma: null, error };
-        }
-        slowest = Math.max(slowest, performance.now() - started);
-        // The public function and the guarded run agree.
-        expect(viaApi.error?.code, `case ${n}`).toBe(ours.error?.code);
-        expect(viaApi.error?.details.reason, `case ${n}`).toBe(ours.error?.details.reason);
-        const t = theirs[k]!;
-        if (ours.error) {
-          expect(ours.error.code, `case ${n}`).not.toBe('INTERNAL');
-          const key = `${ours.error.code} ${ours.error.details.reason ?? ours.error.details.limit ?? ''}`;
-          reasons.set(key, (reasons.get(key) ?? 0) + 1);
-          if (t.status === 0 && !t.warned) counts.refusedDjpegClean += 1;
-          else counts.refusedDjpegWarnedOrFailed += 1;
-          continue;
-        }
-        expect(viaApi.luma, `case ${n}`).toEqual(ours.luma);
-        const exact = t.status === 0 && !t.warned && t.luma !== null && t.luma.length === ours.luma!.length && t.luma.every((v, i) => v === ours.luma![i]);
-        if (exact) counts.decodedExact += 1;
-        else {
-          counts.failures += 1;
-          failures.push(`case ${n}: djpeg status ${t.status}, warned ${t.warned}`);
-        }
+interface Counts {
+  decodedExact: number;
+  refusedDjpegClean: number;
+  refusedDjpegWarnedOrFailed: number;
+  failures: number;
+}
+
+/**
+ * Decodes every file here (guarded and through the public function) and with djpeg, in batches, and checks the rule
+ * for each: a typed refusal (never INTERNAL), or luma equal to djpeg's on a file djpeg decodes without a warning.
+ */
+async function judge(count: number, make: (n: number) => Uint8Array, label: string): Promise<{ counts: Counts; reasons: Map<string, number> }> {
+  const counts: Counts = { decodedExact: 0, refusedDjpegClean: 0, refusedDjpegWarnedOrFailed: 0, failures: 0 };
+  const failures: string[] = [];
+  const reasons = new Map<string, number>();
+  let slowest = 0;
+  for (let first = 0; first < count; first += BATCH) {
+    const files: Uint8Array[] = [];
+    for (let n = first; n < Math.min(count, first + BATCH); n += 1) files.push(make(n));
+    const theirs = djpegAll(files);
+    for (let k = 0; k < files.length; k += 1) {
+      const n = first + k;
+      const bytes = files[k]!;
+      const started = performance.now();
+      const ours = guardedRun(bytes, n);
+      let viaApi: Ours;
+      try {
+        viaApi = { luma: (await decodeJpegLuma(bytes)).data, error: null };
+      } catch (error) {
+        if (!(error instanceof ImageDecodeError)) throw new Error(`case ${n}: ${String(error)}`);
+        viaApi = { luma: null, error };
+      }
+      slowest = Math.max(slowest, performance.now() - started);
+      // The public function and the guarded run agree.
+      expect(viaApi.error?.code, `case ${n}`).toBe(ours.error?.code);
+      expect(viaApi.error?.details.reason, `case ${n}`).toBe(ours.error?.details.reason);
+      const t = theirs[k]!;
+      if (ours.error) {
+        expect(ours.error.code, `case ${n}`).not.toBe('INTERNAL');
+        const key = `${ours.error.code} ${ours.error.details.reason ?? ours.error.details.limit ?? ''}`;
+        reasons.set(key, (reasons.get(key) ?? 0) + 1);
+        if (t.status === 0 && !t.warned) counts.refusedDjpegClean += 1;
+        else counts.refusedDjpegWarnedOrFailed += 1;
+        continue;
+      }
+      expect(viaApi.luma, `case ${n}`).toEqual(ours.luma);
+      const exact = t.status === 0 && !t.warned && t.luma !== null && t.luma.length === ours.luma!.length && t.luma.every((v, i) => v === ours.luma![i]);
+      if (exact) counts.decodedExact += 1;
+      else {
+        counts.failures += 1;
+        failures.push(`case ${n}: djpeg status ${t.status}, warned ${t.warned}`);
       }
     }
-    console.log(`mutation differential, seed ${SEED}: ${JSON.stringify(counts)}; slowest case ${slowest.toFixed(0)} ms; refusals ${JSON.stringify(Object.fromEntries([...reasons].sort((a, b) => b[1] - a[1])))}`);
-    expect(failures).toEqual([]);
-    expect(counts.failures).toBe(0);
-    expect(slowest).toBeLessThan(CASE_MS);
+  }
+  console.log(`${label}: ${JSON.stringify(counts)}; slowest case ${slowest.toFixed(0)} ms; refusals ${JSON.stringify(Object.fromEntries([...reasons].sort((a, b) => b[1] - a[1])))}`);
+  expect(failures).toEqual([]);
+  expect(counts.failures).toBe(0);
+  expect(slowest).toBeLessThan(CASE_MS);
+  return { counts, reasons };
+}
+
+/**
+ * A file of extreme blocks, written directly: two-column and two-row blocks (the shape that drives the 16-bit sums of
+ * other decoders to their largest) and dense blocks, with norms from 1,800 to 2,120, around the energy bound.
+ */
+function extremeFile(next: () => number): Uint8Array {
+  const pick = (n: number): number => Math.floor(next() * n);
+  const q = 1 + pick(2);
+  const blocks: number[][] = [];
+  const count = 1 + pick(3);
+  for (let k = 0; k < count; k += 1) {
+    const norm = 1_800 + next() * 320;
+    let block: number[];
+    if (next() < 0.7) {
+      const a = pick(8);
+      const b = (a + 1 + pick(7)) % 8;
+      block = twoLineBlock(norm, a, b, pick(8), next() < 0.5);
+      if (next() < 0.3) block = block.map((x, i) => (i % 8 === b || Math.floor(i / 8) === b ? -x : x));
+    } else {
+      const raw = Array.from({ length: 64 }, () => (next() < 0.4 ? (next() - 0.5) * 2 : 0));
+      const scale = norm / Math.sqrt(energyOf(raw) || 1);
+      block = raw.map((x) => Math.round(x * scale));
+    }
+    // Quantised values: a baseline AC coefficient has at most 10 bits.
+    blocks.push(block.map((x) => Math.max(-1_023, Math.min(1_023, Math.round(x / q)))));
+  }
+  const w = new BitWriter();
+  let previous = 0;
+  for (const block of blocks) {
+    w.block(Math.max(-2_047, Math.min(2_047, block[0]! - previous)), acRuns(block));
+    previous += Math.max(-2_047, Math.min(2_047, block[0]! - previous));
+  }
+  return concat(SOI, jfif(), dqt(0, q), dht(dcTable(0), acTable(0)), sof(8, 8 * blocks.length, GREY), sos([{ id: 1, td: 0, ta: 0 }]), w.bytes(), EOI);
+}
+
+describe.skipIf(!available)(`seeded mutations and extreme blocks, decoded here and by djpeg (seed ${SEED})`, () => {
+  it(`${CASES} mutations end in a typed refusal, or in luma equal to djpeg on a file djpeg decodes without a warning`, async () => {
+    const sources = seeds();
+    const next = random(SEED);
+    const { counts } = await judge(CASES, (n) => mutate(sources[n % sources.length]!, next), `mutation differential, seed ${SEED}`);
     // The run reaches both outcomes in good numbers.
     expect(counts.decodedExact).toBeGreaterThan(CASES / 20);
     expect(counts.refusedDjpegWarnedOrFailed).toBeGreaterThan(CASES / 20);
+  }, 1_800_000);
+
+  it(`${EXTREME_CASES} files of extreme blocks: refused past the energy bound, equal to djpeg within it`, async () => {
+    const next = random(SEED + 1);
+    const { counts, reasons } = await judge(EXTREME_CASES, () => extremeFile(next), `extreme blocks, seed ${SEED}`);
+    expect([...reasons.keys()].every((key) => key === 'DAMAGED coefficient-range')).toBe(true);
+    expect(counts.decodedExact).toBeGreaterThan(EXTREME_CASES / 5);
+    expect(counts.refusedDjpegClean).toBeGreaterThan(EXTREME_CASES / 5);
   }, 1_800_000);
 });

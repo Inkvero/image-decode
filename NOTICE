@@ -23,9 +23,15 @@ no-warranty notice are in README.ijg, included unaltered with this package:
   This software is copyright (C) 1991-2020, Thomas G. Lane, Guido Vollbeding.
   All Rights Reserved except as specified below.
 
-[GAP TO FILL BEFORE PUBLISHING: the copyright lines of jidctint.c as carried in
-libjpeg-turbo 3.2.1 (its libjpeg-turbo modification notice), copied from the
-source file, which was not available where this notice was written.]
+The file it follows, src/jidctint.c of libjpeg-turbo 3.2.1, carries these lines:
+
+  This file was part of the Independent JPEG Group's software:
+  Copyright (C) 1991-1998, Thomas G. Lane.
+  Modification developed 2002-2018 by Guido Vollbeding.
+  libjpeg-turbo Modifications:
+  Copyright (C) 2015, 2020, 2022, 2026, D. R. Commander.
+  For conditions of distribution and use, see the accompanying README.ijg
+  file.
 
 The rest of the package is the work of The Inkvero Authors, under the Apache
 License, Version 2.0.

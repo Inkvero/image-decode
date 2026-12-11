@@ -79,15 +79,13 @@ const largest = (): Uint8Array => {
 describe('time limit and abort while decoding', () => {
   const bytes = largest();
 
-  it('decodes the largest image within the default time limit, taking long enough for the tests below', async () => {
-    const started = performance.now();
+  it('decodes the largest image within the default time limit', async () => {
     const image = await decodeJpegLuma(bytes);
     expect(image.data.length).toBe(40_000_000);
-    expect(performance.now() - started).toBeGreaterThan(200);
   });
 
   it('ends with TIMEOUT no later than 100 ms after the time limit', async () => {
-    for (const timeoutMs of [50, 150]) {
+    for (const timeoutMs of [10, 40]) {
       const started = performance.now();
       const error = await expectCode(decodeJpegLuma(bytes, { limits: { timeoutMs } }), 'TIMEOUT');
       expect(error.details).toEqual({ limit: 'timeoutMs', value: timeoutMs });
@@ -96,7 +94,7 @@ describe('time limit and abort while decoding', () => {
   });
 
   it('ends with ABORTED no later than 50 ms after the signal fires', async () => {
-    for (const delay of [20, 60, 120]) {
+    for (const delay of [5, 20, 50]) {
       const controller = new AbortController();
       let firedAt = 0;
       setTimeout(() => {

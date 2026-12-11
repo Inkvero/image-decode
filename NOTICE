@@ -1,0 +1,8 @@
+Inkvero image decode
+Copyright 2026 The Inkvero Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It has no runtime dependencies. It is written from the JPEG specification
+(ITU-T Recommendation T.81 | ISO/IEC 10918-1); it contains no code taken from
+another JPEG decoder.

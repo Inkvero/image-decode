@@ -30,7 +30,11 @@ read. The output is the only allocation in proportion to the image (a 40 million
 a copy of the input.
 
 The inverse DCT is the integer method JPEG decoders commonly use by default (the Loeffler-Ligtenberg-Moschytz
-factorisation with 13-bit constants), and the samples are rounded and clamped as they round and clamp them.
+factorisation with 13-bit constants), and the samples are rounded and clamped as they round and clamp them. The
+tests compare the luma of files written by libjpeg-turbo's `cjpeg` (grey and colour, sampling 1x1, 2x1, 1x2 and 2x2,
+quality 5 to 100 with baseline tables, restart intervals in rows and in MCUs, standard and optimised Huffman tables,
+sizes from 1 x 1 to 20,000 x 3 and 640 x 480) with what its `djpeg -grayscale` decodes: they must agree on every
+pixel.
 
 ## What version 1 accepts
 

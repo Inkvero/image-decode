@@ -3,6 +3,29 @@ Copyright 2026 The Inkvero Authors
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-It has no runtime dependencies. It is written from the JPEG specification
-(ITU-T Recommendation T.81 | ISO/IEC 10918-1); it contains no code taken from
-another JPEG decoder.
+It has no runtime dependencies.
+
+This software is based in part on the work of the Independent JPEG Group.
+
+The inverse DCT in src/idct.ts (built into dist/index.mjs) follows the
+accurate-integer method of the Independent JPEG Group's software: the function
+jpeg_idct_islow of jidctint.c, as carried in libjpeg-turbo 3.2.1
+(https://libjpeg-turbo.org), translated to TypeScript. It keeps that file's
+factorisation, constants and their names, and order of steps. Changes from it:
+only the 8 x 8 transform is kept (no scaled sizes); dequantisation is done by
+the caller; the samples are clamped to 0..255 directly instead of through a
+range-limit table (as libjpeg-turbo's SIMD versions of the method clamp them);
+and the caller refuses blocks whose energy is past a bound (see docs/api.md).
+
+That code is covered by the Independent JPEG Group's licence, whose terms and
+no-warranty notice are in README.ijg, included unaltered with this package:
+
+  This software is copyright (C) 1991-2020, Thomas G. Lane, Guido Vollbeding.
+  All Rights Reserved except as specified below.
+
+[GAP TO FILL BEFORE PUBLISHING: the copyright lines of jidctint.c as carried in
+libjpeg-turbo 3.2.1 (its libjpeg-turbo modification notice), copied from the
+source file, which was not available where this notice was written.]
+
+The rest of the package is the work of The Inkvero Authors, under the Apache
+License, Version 2.0.

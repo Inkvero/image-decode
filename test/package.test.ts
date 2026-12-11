@@ -35,8 +35,8 @@ describe('package.json', () => {
     expect(readFileSync(fileURLToPath(new URL('../.changeset/first-release.md', import.meta.url)), 'utf8')).toMatch(/^---\n"@inkvero\/image-decode": minor\n---\n/);
   });
 
-  it('publishes only the build, the licence and the notice', () => {
-    expect(manifest.files).toEqual(['dist', 'LICENSE', 'NOTICE']);
+  it('publishes only the build, the licence, the notice and the IJG README the notice refers to', () => {
+    expect(manifest.files).toEqual(['dist', 'LICENSE', 'NOTICE', 'README.ijg']);
     expect(manifest.license).toBe('Apache-2.0');
   });
 });

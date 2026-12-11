@@ -1,10 +1,10 @@
 // Copyright 2026 The Inkvero Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// The inverse DCT of one 8 x 8 block, in integers: the Loeffler-Ligtenberg-Moschytz factorisation of the 1-D
-// transform (ICASSP 1989), applied to the columns and then to the rows, with 13-bit constants and 2 extra bits of
-// precision between the two passes. These fixed-point choices are the ones of the "accurate integer" method that
-// JPEG decoders commonly use by default, so the samples agree exactly with theirs on the blocks an encoder writes.
+// The inverse DCT of one 8 x 8 block, in integers. A TypeScript translation of jpeg_idct_islow in jidctint.c of the
+// Independent JPEG Group's software, as carried in libjpeg-turbo: see NOTICE and README.ijg for its origin, its
+// licence and what was changed. It is the Loeffler-Ligtenberg-Moschytz factorisation (ICASSP 1989), applied to the
+// columns and then to the rows, with 13-bit constants and 2 extra bits of precision between the two passes.
 
 /** Bits of the fixed-point constants. */
 const CONST_BITS = 13;

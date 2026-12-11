@@ -37,7 +37,8 @@
   "files": [
     "dist",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "README.ijg"
   ],
   "engines": {
     "node": ">=22"

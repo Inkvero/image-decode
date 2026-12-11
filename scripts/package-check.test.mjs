@@ -18,7 +18,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
 /** The files the published tarball holds, under `package/`. */
-const FILES = ["LICENSE", "NOTICE", "README.md", "dist/index.d.mts", "dist/index.mjs", "package.json"];
+const FILES = ["LICENSE", "NOTICE", "README.ijg", "README.md", "dist/index.d.mts", "dist/index.mjs", "package.json"];
 
 /** The names the package exports, values and types. */
 const EXPORTS = [
@@ -58,7 +58,7 @@ after(() => {
 });
 
 describe("the packed package", () => {
-  it("holds exactly the build, the licence, the notice, the README and package.json", () => {
+  it("holds exactly the build, the licence, the notice, the IJG README, the README and package.json", () => {
     assert.deepEqual(tarball.files, [...FILES].sort());
   });
 

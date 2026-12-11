@@ -37,13 +37,25 @@ the luma blocks are dequantised and inverse-transformed; the chroma blocks are H
 the data and then dropped: no chroma transform, no upsampling, no colour conversion. That also keeps the memory to
 the output itself, one byte per pixel (40 MB for 40 million pixels), besides a copy of the input.
 
-**Exact.** For every file in the accepted form the luma is the one libjpeg-turbo's `djpeg -grayscale` gives, pixel
-for pixel: the inverse DCT is the same integer method (the Loeffler-Ligtenberg-Moschytz factorisation with 13-bit
-constants, libjpeg-turbo's default), rounded and clamped the same way. The tests require equality, not a tolerance:
-2,000 files written by `cjpeg` (grey and colour; sampling 1x1, 2x1, 1x2 and 2x2; quality 5 to 100 with baseline
-tables; restart intervals in rows and in MCUs; standard and optimised Huffman tables; sizes from 1 x 1 to
-20,000 x 3, 5 x 1,200 and 640 x 480, most not multiples of 8 or 16), and 20,000 mutated files, each compared with
-what libjpeg-turbo's `djpeg` decodes (version 3.2.1 when this was written; CI uses the one Ubuntu ships).
+**Exact.** For every file in the accepted form the luma is the one libjpeg-turbo's `djpeg -grayscale` gives in its
+default build, pixel for pixel. The inverse DCT is a TypeScript translation of the accurate-integer method of the
+Independent JPEG Group's software (`jidctint.c`, which libjpeg-turbo carries and uses by default), rounded and
+clamped the same way: that is why the samples are the same (see [NOTICE](NOTICE)). "Default build"
+means with its SIMD code, which is what it runs unless told otherwise: the accurate-integer inverse DCT in NEON
+(arm64) or SSE2 and AVX2 (x86-64). With SIMD switched off (`JSIMD_FORCENONE=1`), libjpeg-turbo's C code wraps
+samples around where an extreme block takes them past about 512 before clamping, while its SIMD code and this
+library clamp them; such blocks are far from anything an encoder writes from an image, but they are within the
+accepted form, so this library matches the SIMD build. Tested on arm64 (NEON) with libjpeg-turbo 3.2.1; the CI
+workflow runs the same tests on x86-64 with the libjpeg-turbo Ubuntu ships (SSE2 and AVX2), and a difference fails
+the build there.
+
+The tests require equality, not a tolerance: 2,000 files written by `cjpeg` (grey and colour; sampling 1x1, 2x1,
+1x2 and 2x2; quality 5 to 100 with baseline tables; restart intervals in rows and in MCUs; standard and optimised
+Huffman tables; sizes from 1 x 1 to 20,000 x 3, 5 x 1,200 and 640 x 480, most not multiples of 8 or 16); 20,000
+mutated files (bytes changed, inserted and deleted, segments cut, swapped and changed inside, length fields, Huffman
+tables, restart markers, bytes after `EOI`); 3,000 files of extreme blocks written directly, around the energy bound
+below; and blocks just inside the bound for every pair of columns and of rows. Each is compared with what `djpeg`
+decodes: a file is either refused here, or decodes to the same luma while `djpeg` decodes it without a warning.
 
 ## What version 1 accepts
 
@@ -54,7 +66,7 @@ Baseline JPEG only, read in one forward pass from `SOI` to `EOI`:
   (`FF`) before a marker are allowed; a table defined again replaces the earlier one.
 - 8-bit samples; 1 component (grey), or 3 components read as YCbCr: a JFIF segment, or component ids 1, 2 and 3,
   and no Adobe segment.
-- A JFIF segment, when there is one, of major version 1 or 2.
+- A JFIF segment, when there is one, of major version 1 (libjpeg-turbo warns about any other).
 - Sampling factors 1 or 2, at most 10 blocks in one MCU, with luma (the first component) sampled at least as densely
   as the others in each direction (4:4:4, 4:2:2, 4:4:0, 4:2:0 and the like), so luma is never upsampled.
 - Exactly one scan, holding every component in frame order.
@@ -63,9 +75,13 @@ Baseline JPEG only, read in one forward pass from `SOI` to `EOI`:
 - Scan data that holds exactly the blocks of each restart interval and of the image: every Huffman code in its
   table, no run past the 64 coefficients of a block, no interval that ends early, and no whole byte left over before
   the next marker (the padding bits of the last byte are ignored, whatever their value).
-- Luma blocks whose dequantised coefficients have an energy (the sum of their squares) of at most 2,896 squared. A
-  block of 8-bit samples has at most 1,024 squared, and quantisation adds at most 4 x 255 to the square root, so a
-  block an encoder writes stays below about 2,050 squared; the bound keeps every step of the inverse DCT exact.
+- Luma blocks whose dequantised coefficients have an energy (the sum of their squares) of at most 2,047 squared.
+  This is the largest bound under which every value that libjpeg-turbo's SIMD inverse DCT keeps in 16 bits provably
+  stays in range, so its samples and these agree ([docs/api.md](docs/api.md#the-energy-bound) has the derivation).
+  Real images stay far below it: the coefficients of a block of 8-bit samples have a norm (the square root of the
+  energy) of at most 8 x 128 = 1,024, and quantisation moves that by at most half the norm of the quantisation
+  table (at most 1,020, for a table of 255 everywhere); scanned pages and harsh test patterns (one-pixel
+  checkerboards and stripes, noise, at quality 1 to 100) measure up to about 1,140.
 - **Bytes after `EOI`:** at most 16, of any value, which are ignored (some scanners pad the image to a multiple of
   4 bytes); 17 or more are refused as `trailing-data`, so a second image or an appended payload is never passed
   over.
@@ -86,7 +102,7 @@ file: only the fixed words below and numbers (`offset`, `limit`, `value`).
 | | `hierarchical` | Hierarchical coding (`SOF5` to `SOF7`, `SOF13` to `SOF15`, `DHP`, `EXP`). |
 | | `components` | Not 1 or 3 components (CMYK has 4). |
 | | `sampling` | A sampling factor other than 1 or 2, more than 10 blocks in one MCU, or chroma sampled more densely than luma. |
-| | `jfif-version` | A JFIF segment of a major version other than 1 or 2. |
+| | `jfif-version` | A JFIF segment of a major version other than 1. |
 | | `color-transform` | Three components not known to be YCbCr: an Adobe segment, ids `R`, `G`, `B`, or neither JFIF nor ids 1, 2, 3. |
 | | `scans` | More than one scan, or a scan that leaves out a component. |
 | | `marker` | `DNL`, `TEM`, `JPG`, `JPGn` or a reserved marker. |
@@ -138,11 +154,16 @@ header (fill bytes included), at most 256 symbols in a Huffman table, table numb
 `EOI`. The width and height are checked against `maxSide` and `maxPixels` from the frame header, before anything is
 allocated for the image.
 
+The limits apply to one call. Calls running at the same time share the process: each holds its own output and
+copy of the input, and each takes a slice of about 8 ms between two turns of the event loop, so eight calls at once
+can keep the event loop waiting about eight times as long (about 100 ms measured). A caller that decodes several
+images at once bounds the number itself, or runs the decodes in a child process with its own memory limit.
+
 ## Security stance
 
 The input is treated as hostile, and the library fails closed:
 
-- every limit is fixed before any work starts; every length is checked against the bytes that remain and the caps
+- every limit is fixed before any work starts; the signal must be a real `AbortSignal`; every length is checked against the bytes that remain and the caps
   before it is used; nothing is allocated from a value in the file before that value is checked;
 - one forward pass, no recursion; the decoder reads only the scan data the parser delimited;
 - the time limit and the abort signal are checked at least once per 64 kB of segments and scan data and at every
@@ -169,4 +190,6 @@ runs all of it, as CI does. Security problems are reported privately: see [SECUR
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). This software is based in part on the work of the
+Independent JPEG Group: the inverse DCT in `src/idct.ts` derives from its software and is covered by its licence,
+in [README.ijg](README.ijg).

@@ -66,6 +66,28 @@ describe('the public entry', () => {
     }
   });
 
+  it('pins the error codes and every reason, so that a change to them shows as a change of the API', () => {
+    const members = (name: string): string[] => {
+      const body = new RegExp(`type ${name} =([\\s\\S]*?);\\n`).exec(dts)?.[1];
+      expect(body, name).toBeDefined();
+      return [...body!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!).sort();
+    };
+    expect(members('ImageDecodeErrorCode')).toEqual(['ABORTED', 'DAMAGED', 'INTERNAL', 'INVALID_ARGUMENT', 'LIMIT_EXCEEDED', 'NOT_JPEG', 'TIMEOUT', 'UNSUPPORTED']);
+    expect(members('UnsupportedReason')).toEqual(
+      ['arithmetic', 'color-transform', 'components', 'extended', 'hierarchical', 'jfif-version', 'lossless', 'marker', 'precision', 'progressive', 'sampling', 'scans'].sort(),
+    );
+    expect(members('DamagedReason')).toEqual(
+      [
+        'coefficient-overrun', 'coefficient-range', 'entropy-data', 'expected-marker', 'frame-header', 'huffman-code', 'huffman-table', 'marker-after-scan', 'missing-table', 'no-scan',
+        'quantization-table', 'restart-count', 'restart-order', 'scan-before-frame', 'scan-components', 'scan-overrun', 'scan-parameters', 'scan-underrun', 'second-frame', 'segment-length',
+        'table-id', 'trailing-data', 'truncated', 'unexpected-marker',
+      ].sort(),
+    );
+    expect(members('LimitName')).toEqual(['maxHeaderBytes', 'maxSegments']);
+    expect(dts).toMatch(/type LimitName = keyof DecodeLimits \|/);
+    for (const key of ['maxBytes', 'maxPixels', 'maxSide', 'timeoutMs']) expect(dts).toMatch(new RegExp(`\\b${key}: number;`));
+  });
+
   it('imports nothing but Node built-ins, and runs from the built file in a separate Node process', async () => {
     const js = await readFile(join(dir, 'index.mjs'), 'utf8');
     const imports = [...js.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1]);

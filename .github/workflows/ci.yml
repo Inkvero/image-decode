@@ -53,5 +53,50 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Package contents
-        run: npm pack --dry-run
+      # The packed tarball: its files, its declarations, and an install by name that decodes an image.
+      - name: Package check
+        run: npm run test:release
+
+  # Shows what merging would release, and dry-runs the publish.
+  release:
+    name: Release dry run
+    runs-on: ubuntu-latest
+    steps:
+      # On a pull_request, HEAD is the test merge commit and HEAD~1 is the
+      # base branch tip, so the release check below previews what merging
+      # this pull request would do.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Release preview (what merging this would publish)
+        run: node scripts/release-check.mjs --package .
+
+      - run: npm run build
+
+      # A private package (before the first release) cannot be published, not even as a dry run.
+      - name: npm publish --dry-run
+        run: |
+          if [ "$(node -p "require('./package.json').private === true")" = "true" ]; then
+            echo "package is private: no publish dry run"
+            exit 0
+          fi
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          tag=latest
+          case "$version" in *-*) tag=next ;; esac
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            # npm refuses even a dry run over a version that is already on
+            # npm, so dry-run a throwaway prerelease of it instead (this
+            # checkout is discarded after the job).
+            npm version prerelease --preid dryrun --no-git-tag-version --ignore-scripts
+            tag=next
+          fi
+          npm publish --dry-run --tag "$tag"

@@ -29,6 +29,12 @@ describe('package.json', () => {
     });
   });
 
+  it('is private until the first release, which a changeset cuts as 0.1.0', () => {
+    expect(manifest.private).toBe(true);
+    expect(manifest.version).toBe('0.0.0');
+    expect(readFileSync(fileURLToPath(new URL('../.changeset/first-release.md', import.meta.url)), 'utf8')).toMatch(/^---\n"@inkvero\/image-decode": minor\n---\n/);
+  });
+
   it('publishes only the build, the licence and the notice', () => {
     expect(manifest.files).toEqual(['dist', 'LICENSE', 'NOTICE']);
     expect(manifest.license).toBe('Apache-2.0');

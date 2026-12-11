@@ -45,9 +45,11 @@ means with its SIMD code, which is what it runs unless told otherwise: the accur
 (arm64) or SSE2 and AVX2 (x86-64). With SIMD switched off (`JSIMD_FORCENONE=1`), libjpeg-turbo's C code wraps
 samples around where an extreme block takes them past about 512 before clamping, while its SIMD code and this
 library clamp them; such blocks are far from anything an encoder writes from an image, but they are within the
-accepted form, so this library matches the SIMD build. Tested on arm64 (NEON) with libjpeg-turbo 3.2.1; the CI
-workflow runs the same tests on x86-64 with the libjpeg-turbo Ubuntu ships (SSE2 and AVX2), and a difference fails
-the build there.
+accepted form, so this library matches the SIMD builds. The equality is tested with these SIMD builds: arm64 NEON
+(libjpeg-turbo 3.2.1, on the machine the library was written on), and in CI on x86-64 with the libjpeg-turbo that
+Ubuntu ships, once with the SIMD code it picks itself (AVX2 on runners that have it) and once with SSE2 forced
+(`JSIMD_FORCESSE2=1`); the CI log prints the version and the setting of each run, and any difference fails the
+build. The C code without SIMD is not part of the claim.
 
 The tests require equality, not a tolerance: 2,000 files written by `cjpeg` (grey and colour; sampling 1x1, 2x1,
 1x2 and 2x2; quality 5 to 100 with baseline tables; restart intervals in rows and in MCUs; standard and optimised
@@ -163,7 +165,7 @@ images at once bounds the number itself, or runs the decodes in a child process 
 
 The input is treated as hostile, and the library fails closed:
 
-- every limit is fixed before any work starts; the signal must be a real `AbortSignal`; every length is checked against the bytes that remain and the caps
+- every limit is fixed before any work starts; the signal must be an `AbortSignal` itself (no proxy, no look-alike); every length is checked against the bytes that remain and the caps
   before it is used; nothing is allocated from a value in the file before that value is checked;
 - one forward pass, no recursion; the decoder reads only the scan data the parser delimited;
 - the time limit and the abort signal are checked at least once per 64 kB of segments and scan data and at every
@@ -190,6 +192,8 @@ runs all of it, as CI does. Security problems are reported privately: see [SECUR
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). This software is based in part on the work of the
-Independent JPEG Group: the inverse DCT in `src/idct.ts` derives from its software and is covered by its licence,
-in [README.ijg](README.ijg).
+`Apache-2.0 AND IJG` (as an SPDX expression): the package is licensed under the Apache License 2.0
+([LICENSE](LICENSE)), except for the inverse DCT in `src/idct.ts`, which derives from the Independent JPEG Group's
+software and is covered by its licence ([README.ijg](README.ijg)). This software is based in part on the work of
+the Independent JPEG Group. [NOTICE](NOTICE) says which code that is and what was changed. The built
+`dist/index.mjs` starts with a banner that says the same.

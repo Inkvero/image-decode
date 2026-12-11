@@ -1,6 +1,7 @@
 // Copyright 2026 The Inkvero Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import { types } from 'node:util';
 import { ImageDecodeError } from './errors.ts';
 import { DEFAULT_LIMITS, HARD_LIMITS, type DecodeLimits } from './limits.ts';
 
@@ -72,8 +73,9 @@ function copyBytes(value: unknown, maxBytes: number): Uint8Array {
   return copy;
 }
 
-// The built-in accessor of AbortSignal's state, taken once: it reads the internal slot, so an own `aborted`
-// property cannot hide the state, and it throws for anything that is not a real AbortSignal.
+// The built-in accessor of AbortSignal's state, taken once, so that an own `aborted` property cannot hide the state.
+// In Node it reads a private symbol property of the signal, not an internal slot: it does not tell a real signal from
+// an object made with the signal as its prototype, nor from a proxy of one. `readSignal` refuses those itself.
 const abortedOf = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')!.get! as (this: unknown) => boolean;
 
 /** Whether a signal is aborted. A signal whose state cannot be read counts as aborted. */
@@ -85,18 +87,24 @@ export function isAborted(signal: AbortSignal): boolean {
   }
 }
 
-/** Only a real `AbortSignal` (one made by an AbortController, `AbortSignal.timeout()` and the like) is accepted. */
+/**
+ * Only an AbortSignal itself is accepted: one made by an AbortController, `AbortSignal.abort()`, `.timeout()` or
+ * `.any()`, whose prototype is `AbortSignal.prototype`. A proxy (which could report a fired signal as not fired) and
+ * an object made with a signal as its prototype are refused.
+ */
 function readSignal(value: unknown): AbortSignal | undefined {
   if (value === undefined) return undefined;
   let aborted: boolean;
   try {
-    if (!(value instanceof AbortSignal)) throw new TypeError('not an AbortSignal');
+    if (types.isProxy(value) || typeof value !== 'object' || value === null || Object.getPrototypeOf(value) !== AbortSignal.prototype) {
+      throw new TypeError('not an AbortSignal');
+    }
     aborted = abortedOf.call(value);
   } catch {
     throw invalid('options.signal', 'must be an AbortSignal');
   }
   if (aborted) throw new ImageDecodeError('ABORTED', 'the call was aborted');
-  return value;
+  return value as AbortSignal;
 }
 
 function readLimits(value: unknown): DecodeLimits {

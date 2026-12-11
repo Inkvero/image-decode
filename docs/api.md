@@ -31,8 +31,9 @@ accepted form and the limits, and decodes the luma; it resolves to the image or 
 `ImageDecodeError`, never with another error and never with a partial image.
 
 Options are checked strictly: an unknown key, a limit that is not a whole number from 1 to its hard maximum, or a
-signal that is not a real `AbortSignal` (one made by an `AbortController`, `AbortSignal.abort()`, `AbortSignal.timeout()`
-or `AbortSignal.any()`; an object of the same shape is not one) is `INVALID_ARGUMENT`, with `details.path` naming it (for example
+signal that is not an `AbortSignal` itself (one made by an `AbortController`, `AbortSignal.abort()`, `AbortSignal.timeout()`
+or `AbortSignal.any()`, whose prototype is `AbortSignal.prototype`; not an object of the same shape, a proxy of a
+signal or an object made with a signal as its prototype) is `INVALID_ARGUMENT`, with `details.path` naming it (for example
 `options.limits.maxPixels`). An already aborted signal rejects with `ABORTED` at once.
 
 ## Limits

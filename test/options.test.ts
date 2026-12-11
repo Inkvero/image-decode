@@ -106,6 +106,23 @@ describe('arguments', () => {
     expect(error.details).toEqual({ limit: 'maxBytes', value: 20_000_000 });
   });
 
+  it('refuses a proxy of a real AbortSignal, and an object made from one, which could hide an abort', async () => {
+    const fired = AbortSignal.abort();
+    const hiding = new Proxy(fired, { get: (target, key) => (key === 'aborted' ? false : Reflect.get(target, key)) });
+    const derived = Object.create(fired) as AbortSignal;
+    for (const signal of [hiding, derived, new Proxy(new AbortController().signal, {})]) {
+      const error = await expectCode(decodeJpegLuma(SOME_BYTES, { signal }), 'INVALID_ARGUMENT');
+      expect(error.details.path).toBe('options.signal');
+    }
+  });
+
+  it('accepts the signals of AbortController, AbortSignal.timeout() and AbortSignal.any()', () => {
+    const controller = new AbortController();
+    for (const signal of [controller.signal, AbortSignal.timeout(10_000), AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])]) {
+      expect(readArguments(SOME_BYTES, { signal }).signal).toBe(signal);
+    }
+  });
+
   it('reads the state of a real AbortSignal, not an own property that hides it', async () => {
     const fired = AbortSignal.abort();
     Object.defineProperty(fired, 'aborted', { value: false });

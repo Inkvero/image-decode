@@ -37,12 +37,14 @@ export type UnsupportedReason =
   | 'hierarchical'
   /** A number of components other than 1 or 3 (CMYK has 4). */
   | 'components'
-  /** A sampling factor other than 1 or 2, or more than 10 blocks in one MCU. */
+  /** A sampling factor other than 1 or 2, more than 10 blocks in one MCU, or a first (luma) component sampled less than another. */
   | 'sampling'
   /** Three components that are not known to be YCbCr: an Adobe segment, component ids `R`, `G`, `B`, or neither a JFIF segment nor ids 1, 2, 3. */
   | 'color-transform'
   /** More than one scan, or a scan that does not hold every component. */
   | 'scans'
+  /** A JFIF segment with a major version other than 1 or 2. */
+  | 'jfif-version'
   /** A marker of no other kind in this list (`DNL`, `TEM`, `JPG`, `JPGn`, a reserved marker). */
   | 'marker';
 

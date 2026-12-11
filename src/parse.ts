@@ -197,6 +197,8 @@ function readFrame(bytes: Uint8Array, at: number, end: number, work: Work): Fram
     blocks += h * v;
   }
   if (count > 1 && blocks > MAX_BLOCKS_PER_MCU) throw unsupported('sampling', at);
+  // Only the first component (luma) is reconstructed, at full size: no other component may be sampled more densely.
+  if (frame.h.some((h) => h > frame.h[0]!) || frame.v.some((v) => v > frame.v[0]!)) throw unsupported('sampling', at);
   return frame;
 }
 
@@ -342,9 +344,13 @@ export function* parseJpeg(bytes: Uint8Array, work: Work): Generator<void, JpegF
       return { ...scan, restartMarkers: found.restartMarkers, entropyStart: pos, entropyEnd: found.end };
     } else if (m >= 0xe0 && m <= 0xef) {
       // APPn: skipped by length. Only what decides the colour space is looked at.
-      if (m === 0xe0 && segmentLength - 2 >= 14 && isAscii(bytes, body, 'JFIF\0')) tables.jfif = true;
+      if (m === 0xe0 && segmentLength - 2 >= 14 && isAscii(bytes, body, 'JFIF\0')) {
+        const major = bytes[body + 5]!;
+        if (major !== 1 && major !== 2) throw unsupported('jfif-version', markerAt);
+        tables.jfif = true;
+      }
       if (m === 0xee && segmentLength - 2 >= 5 && isAscii(bytes, body, 'Adobe')) tables.adobe = true;
-      work.steps += Math.min(segmentLength - 2, 5);
+      work.steps += Math.min(segmentLength - 2, 6);
     } else if (m !== 0xfe) {
       // Every marker is handled above: one that is not is a defect here.
       throw new ImageDecodeError('INTERNAL', 'an internal error occurred; please report it', { reason: 'unhandled-marker' });

@@ -82,6 +82,7 @@ const cases: Case[] = [
   ['chroma sampled more densely than luma (horizontally)', after(sof(8, 8, [{ id: 1, h: 1, v: 1, tq: 0 }, { id: 2, h: 2, v: 1, tq: 0 }, { id: 3, h: 1, v: 1, tq: 0 }])), 'UNSUPPORTED', 'sampling', 6],
   ['chroma sampled more densely than luma (vertically)', after(sof(8, 8, [{ id: 1, h: 2, v: 1, tq: 0 }, { id: 2, h: 1, v: 2, tq: 0 }, { id: 3, h: 1, v: 1, tq: 0 }])), 'UNSUPPORTED', 'sampling', 6],
   ['a JFIF segment of major version 3', after(segment(0xe0, [0x4a, 0x46, 0x49, 0x46, 0, 3, 1, 0, 0, 1, 0, 1, 0, 0])), 'UNSUPPORTED', 'jfif-version', 2],
+  ['a JFIF segment of major version 2', after(segment(0xe0, [0x4a, 0x46, 0x49, 0x46, 0, 2, 1, 0, 0, 1, 0, 1, 0, 0])), 'UNSUPPORTED', 'jfif-version', 2],
   ['a JFIF segment of major version 0', greyWith(segment(0xe0, [0x4a, 0x46, 0x49, 0x46, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0])), 'UNSUPPORTED', 'jfif-version', 2],
   ['12 blocks in one MCU', after(sof(8, 8, [1, 2, 3].map((id) => ({ id, h: 2, v: 2, tq: 0 })))), 'UNSUPPORTED', 'sampling', 6],
   ['an Adobe segment with 3 components (transform 1)', jpeg({ before: [adobe(1)] }), 'UNSUPPORTED', 'color-transform'],

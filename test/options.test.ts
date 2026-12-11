@@ -59,6 +59,9 @@ describe('arguments', () => {
       [{ limits: { toString: 1 } }, 'options.limits.toString'],
       [{ signal: {} }, 'options.signal'],
       [{ signal: { addEventListener() {}, aborted: 'no' } }, 'options.signal'],
+      [{ signal: { addEventListener() {}, removeEventListener() {}, aborted: false } }, 'options.signal'],
+      [{ signal: Object.create(AbortSignal.prototype) }, 'options.signal'],
+      [{ signal: new EventTarget() }, 'options.signal'],
       [{ timeoutMs: 5 }, 'options.timeoutMs'],
       [{ limit: {} }, 'options.limit'],
     ];
@@ -101,6 +104,13 @@ describe('arguments', () => {
   it('refuses an input over the default maxBytes', async () => {
     const error = await expectCode(decodeJpegLuma(new Uint8Array(defaultLimits.maxBytes + 1)), 'LIMIT_EXCEEDED');
     expect(error.details).toEqual({ limit: 'maxBytes', value: 20_000_000 });
+  });
+
+  it('reads the state of a real AbortSignal, not an own property that hides it', async () => {
+    const fired = AbortSignal.abort();
+    Object.defineProperty(fired, 'aborted', { value: false });
+    await expectCode(decodeJpegLuma(SOME_BYTES, { signal: fired }), 'ABORTED');
+    expect(readArguments(SOME_BYTES, { signal: AbortSignal.timeout(10_000) }).signal).toBeInstanceOf(AbortSignal);
   });
 
   it('rejects with ABORTED when the signal has already fired', async () => {

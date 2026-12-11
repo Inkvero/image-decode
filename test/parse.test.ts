@@ -186,8 +186,8 @@ describe('the marker parser accepts the baseline form', () => {
     expect(parse(jpeg({ components: otherIds })).components.map((c) => c.id)).toEqual([10, 11, 12]);
   });
 
-  it('accepts JFIF major versions 1 and 2, and an APP0 that is not JFIF', () => {
-    for (const major of [1, 2]) expect(parse(jpeg({ before: [segment(0xe0, [0x4a, 0x46, 0x49, 0x46, 0, major, 2, 0, 0, 1, 0, 1, 0, 0])] })).width).toBe(16);
+  it('accepts JFIF major version 1, and an APP0 that is not JFIF', () => {
+    for (const major of [1]) expect(parse(jpeg({ before: [segment(0xe0, [0x4a, 0x46, 0x49, 0x46, 0, major, 2, 0, 0, 1, 0, 1, 0, 0])] })).width).toBe(16);
     expect(parse(jpeg({ components: GREY, before: [segment(0xe0, [0x4a, 0x46, 0x58, 0x58, 0, 9])] })).width).toBe(16);
   });
 

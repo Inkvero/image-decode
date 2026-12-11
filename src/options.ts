@@ -72,31 +72,31 @@ function copyBytes(value: unknown, maxBytes: number): Uint8Array {
   return copy;
 }
 
-/** Whether a signal is aborted. A signal whose `aborted` cannot be read counts as aborted. */
-export function isAborted(signal: { aborted?: unknown }): boolean {
+// The built-in accessor of AbortSignal's state, taken once: it reads the internal slot, so an own `aborted`
+// property cannot hide the state, and it throws for anything that is not a real AbortSignal.
+const abortedOf = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted')!.get! as (this: unknown) => boolean;
+
+/** Whether a signal is aborted. A signal whose state cannot be read counts as aborted. */
+export function isAborted(signal: AbortSignal): boolean {
   try {
-    return signal.aborted === true;
+    return abortedOf.call(signal);
   } catch {
     return true;
   }
 }
 
+/** Only a real `AbortSignal` (one made by an AbortController, `AbortSignal.timeout()` and the like) is accepted. */
 function readSignal(value: unknown): AbortSignal | undefined {
   if (value === undefined) return undefined;
-  const shaped = read('options.signal', () => {
-    const signal = value as { addEventListener?: unknown } | null;
-    return typeof signal === 'object' && signal !== null && typeof signal.addEventListener === 'function';
-  });
-  if (!shaped) throw invalid('options.signal', 'must be an AbortSignal');
-  let aborted: unknown;
+  let aborted: boolean;
   try {
-    aborted = (value as { aborted?: unknown }).aborted;
+    if (!(value instanceof AbortSignal)) throw new TypeError('not an AbortSignal');
+    aborted = abortedOf.call(value);
   } catch {
-    aborted = true;
+    throw invalid('options.signal', 'must be an AbortSignal');
   }
-  if (aborted === true) throw new ImageDecodeError('ABORTED', 'the call was aborted');
-  if (aborted !== false) throw invalid('options.signal', 'must be an AbortSignal');
-  return value as AbortSignal;
+  if (aborted) throw new ImageDecodeError('ABORTED', 'the call was aborted');
+  return value;
 }
 
 function readLimits(value: unknown): DecodeLimits {

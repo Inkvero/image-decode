@@ -346,7 +346,7 @@ export function* parseJpeg(bytes: Uint8Array, work: Work): Generator<void, JpegF
       // APPn: skipped by length. Only what decides the colour space is looked at.
       if (m === 0xe0 && segmentLength - 2 >= 14 && isAscii(bytes, body, 'JFIF\0')) {
         const major = bytes[body + 5]!;
-        if (major !== 1 && major !== 2) throw unsupported('jfif-version', markerAt);
+        if (major !== 1) throw unsupported('jfif-version', markerAt);
         tables.jfif = true;
       }
       if (m === 0xee && segmentLength - 2 >= 5 && isAscii(bytes, body, 'Adobe')) tables.adobe = true;

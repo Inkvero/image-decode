@@ -43,7 +43,7 @@ export type UnsupportedReason =
   | 'color-transform'
   /** More than one scan, or a scan that does not hold every component. */
   | 'scans'
-  /** A JFIF segment with a major version other than 1 or 2. */
+  /** A JFIF segment with a major version other than 1. */
   | 'jfif-version'
   /** A marker of no other kind in this list (`DNL`, `TEM`, `JPG`, `JPGn`, a reserved marker). */
   | 'marker';

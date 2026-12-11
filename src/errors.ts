@@ -1,0 +1,132 @@
+// Copyright 2026 The Inkvero Authors
+// SPDX-License-Identifier: Apache-2.0
+
+import type { DecodeLimits } from './limits.ts';
+
+export type ImageDecodeErrorCode =
+  /** The bytes are not a JPEG file: they do not start with the start-of-image marker (`FF D8`). */
+  | 'NOT_JPEG'
+  /** A JPEG file in a form this version does not decode; `details.reason` names the form. */
+  | 'UNSUPPORTED'
+  /** A JPEG file that breaks the format or the accepted form; `details.reason` names what, `details.offset` where. */
+  | 'DAMAGED'
+  /** A limit was reached; `details.limit` names it and `details.value` is the limit in force. */
+  | 'LIMIT_EXCEEDED'
+  /** The time limit (`limits.timeoutMs`) passed. */
+  | 'TIMEOUT'
+  /** The abort signal fired. */
+  | 'ABORTED'
+  /** The arguments are not valid; `details.path` names the one at fault. */
+  | 'INVALID_ARGUMENT'
+  /** A defect in this library, not a problem with the input: please report it. */
+  | 'INTERNAL';
+
+/** Why a JPEG file is `UNSUPPORTED`. */
+export type UnsupportedReason =
+  /** Progressive coding (`SOF2`). */
+  | 'progressive'
+  /** Arithmetic coding (`SOF9` to `SOF11`, or a `DAC` segment). */
+  | 'arithmetic'
+  /** Samples or quantisation values of more than 8 bits (`SOF1` with 12-bit samples, a 16-bit `DQT` table). */
+  | 'precision'
+  /** Lossless coding (`SOF3`). */
+  | 'lossless'
+  /** Extended sequential coding with 8-bit samples (`SOF1`). */
+  | 'extended'
+  /** Hierarchical coding (`SOF5` to `SOF7`, `SOF13` to `SOF15`, `DHP`, `EXP`). */
+  | 'hierarchical'
+  /** A number of components other than 1 or 3 (CMYK has 4). */
+  | 'components'
+  /** A sampling factor other than 1 or 2, or more than 10 blocks in one MCU. */
+  | 'sampling'
+  /** Three components that are not known to be YCbCr: an Adobe segment, component ids `R`, `G`, `B`, or neither a JFIF segment nor ids 1, 2, 3. */
+  | 'color-transform'
+  /** More than one scan, or a scan that does not hold every component. */
+  | 'scans'
+  /** A marker of no other kind in this list (`DNL`, `TEM`, `JPG`, `JPGn`, a reserved marker). */
+  | 'marker';
+
+/** What is broken when a JPEG file is `DAMAGED`. */
+export type DamagedReason =
+  /** The data ends before the file does. */
+  | 'truncated'
+  /** A byte that is not `FF` where a marker must start. */
+  | 'expected-marker'
+  /** A marker where it may not stand: a second `SOI`, `RSTn` outside the scan data, `EOI` before the scan. */
+  | 'unexpected-marker'
+  /** A segment length that does not fit what the segment holds. */
+  | 'segment-length'
+  /** A table number above 3, or a table class above 1. */
+  | 'table-id'
+  /** A quantisation value of 0, or a table precision other than 0 and 1. */
+  | 'quantization-table'
+  /** A Huffman table with no codes, more than 256, more codes than its lengths allow, or a symbol a baseline file cannot hold. */
+  | 'huffman-table'
+  /** A frame header with a width or height of 0, no components, or a component id used twice. */
+  | 'frame-header'
+  /** A second `SOF0` segment. */
+  | 'second-frame'
+  /** A scan header before the frame header. */
+  | 'scan-before-frame'
+  /** A scan header whose components are not the frame's, in the frame's order. */
+  | 'scan-components'
+  /** A scan header with a spectral selection or successive approximation that a baseline scan cannot have. */
+  | 'scan-parameters'
+  /** A component whose quantisation or Huffman table was not defined before the scan. */
+  | 'missing-table'
+  /** Restart markers that do not count 0 to 7 and around again. */
+  | 'restart-order'
+  /** A number of restart markers other than the restart interval requires. */
+  | 'restart-count'
+  /** Scan data that is empty, or holds `FF` fill bytes before a stuffed zero. */
+  | 'entropy-data'
+  /** A marker other than `EOI` after the scan data. */
+  | 'marker-after-scan'
+  /** More than 3 bytes after the end-of-image marker. */
+  | 'trailing-data'
+  /** No scan before the end-of-image marker. */
+  | 'no-scan';
+
+/** A limit an error can name: one of the options, or one of the fixed caps on the segments before the scan. */
+export type LimitName = keyof DecodeLimits | 'maxSegments' | 'maxHeaderBytes';
+
+/**
+ * Extra context of an error. Never holds bytes taken from the file: only numbers and the fixed words below.
+ */
+export interface ImageDecodeErrorDetails {
+  /** The limit that was reached (`LIMIT_EXCEEDED`, `TIMEOUT`). */
+  limit?: LimitName;
+  /** The limit in force (`LIMIT_EXCEEDED`, `TIMEOUT`). */
+  value?: number;
+  /** A byte offset in the file, where one helps (`DAMAGED`, `UNSUPPORTED`). */
+  offset?: number;
+  /** What was found (`UNSUPPORTED`, `DAMAGED`), or what failed (`INTERNAL`), from a fixed list of words. */
+  reason?: UnsupportedReason | DamagedReason | 'not-implemented' | (string & {});
+  /** The option at fault (`INVALID_ARGUMENT`). */
+  path?: string;
+}
+
+/** The error thrown (as a rejection) for every problem this library reports. */
+export class ImageDecodeError extends Error {
+  readonly code: ImageDecodeErrorCode;
+  readonly details: ImageDecodeErrorDetails;
+
+  constructor(code: ImageDecodeErrorCode, message: string, details: ImageDecodeErrorDetails = {}) {
+    super(message);
+    this.name = 'ImageDecodeError';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+/** A `LIMIT_EXCEEDED` error for `limit`. */
+export const limitError = (limit: LimitName, value: number, what: string): ImageDecodeError =>
+  new ImageDecodeError('LIMIT_EXCEEDED', `${what} (limit ${limit} = ${value})`, { limit, value });
+
+/** A `DAMAGED` error with a reason from the fixed list, at a byte offset. */
+export const damaged = (reason: DamagedReason, offset: number): ImageDecodeError =>
+  new ImageDecodeError('DAMAGED', `the file is damaged: ${reason} at byte ${offset}`, { reason, offset });
+
+/** An `UNSUPPORTED` error with a reason from the fixed list, at a byte offset. */
+export const unsupported = (reason: UnsupportedReason, offset: number): ImageDecodeError =>
+  new ImageDecodeError('UNSUPPORTED', `the file uses a form this version does not decode: ${reason} at byte ${offset}`, { reason, offset });

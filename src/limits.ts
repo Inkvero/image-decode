@@ -1,0 +1,53 @@
+// Copyright 2026 The Inkvero Authors
+// SPDX-License-Identifier: Apache-2.0
+
+/** The limits of one call. Each can be lowered; none can be raised above its hard maximum. */
+export interface DecodeLimits {
+  /** The most bytes the input may have. Default and hard maximum 20,000,000. */
+  maxBytes: number;
+  /** The most pixels (width x height) the image may have, checked before anything is allocated for it. Default and hard maximum 40,000,000. */
+  maxPixels: number;
+  /** The most pixels the width or the height may have. Default and hard maximum 20,000. */
+  maxSide: number;
+  /** The time limit of the call, in milliseconds. Default 10,000; hard maximum 60,000. */
+  timeoutMs: number;
+}
+
+/** The default limits, for one page scanned at up to 600 dpi, in a file of up to 20 MB. */
+export const DEFAULT_LIMITS: Readonly<DecodeLimits> = Object.freeze({
+  maxBytes: 20_000_000,
+  maxPixels: 40_000_000,
+  maxSide: 20_000,
+  timeoutMs: 10_000,
+});
+
+/** The highest value each limit can be given. */
+export const HARD_LIMITS: Readonly<DecodeLimits> = Object.freeze({
+  maxBytes: 20_000_000,
+  maxPixels: 40_000_000,
+  maxSide: 20_000,
+  timeoutMs: 60_000,
+});
+
+// Fixed caps on the structure of the file. They are not options: every file this version accepts is far inside them.
+
+/** The most marker segments from the start of the image to the scan header, both counted (`maxSegments`). */
+export const MAX_SEGMENTS = 256;
+
+/** The most bytes from the start of the image to the end of the scan header, fill bytes included (`maxHeaderBytes`). */
+export const MAX_HEADER_BYTES = 1_000_000;
+
+/** The most bytes allowed after the end-of-image marker; they are ignored (some scanners pad the file to 4 bytes). */
+export const MAX_TRAILING_BYTES = 3;
+
+/** The highest table number (quantisation and Huffman tables are numbered 0 to 3). */
+export const MAX_TABLE_ID = 3;
+
+/** The most symbols one Huffman table may hold. */
+export const MAX_HUFFMAN_SYMBOLS = 256;
+
+/** The most blocks one MCU of an interleaved scan may hold (T.81 B.2.3). */
+export const MAX_BLOCKS_PER_MCU = 10;
+
+/** The bytes the scan data is read in between two checks of the time limit and the abort signal. */
+export const SCAN_CHUNK = 65_536;

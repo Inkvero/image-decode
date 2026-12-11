@@ -37,8 +37,11 @@ export const MAX_SEGMENTS = 256;
 /** The most bytes from the start of the image to the end of the scan header, fill bytes included (`maxHeaderBytes`). */
 export const MAX_HEADER_BYTES = 1_000_000;
 
-/** The most bytes allowed after the end-of-image marker; they are ignored (some scanners pad the file to 4 bytes). */
-export const MAX_TRAILING_BYTES = 3;
+/**
+ * The most bytes allowed after the end-of-image marker, of any value; they are ignored. Some scanners pad the image
+ * to a multiple of 4 bytes; a second image or an appended payload is longer and refused.
+ */
+export const MAX_TRAILING_BYTES = 16;
 
 /** The highest table number (quantisation and Huffman tables are numbered 0 to 3). */
 export const MAX_TABLE_ID = 3;

@@ -82,7 +82,7 @@ export type DamagedReason =
   | 'entropy-data'
   /** A marker other than `EOI` after the scan data. */
   | 'marker-after-scan'
-  /** More than 3 bytes after the end-of-image marker. */
+  /** More than 16 bytes after the end-of-image marker. */
   | 'trailing-data'
   /** No scan before the end-of-image marker. */
   | 'no-scan';

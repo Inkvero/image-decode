@@ -49,6 +49,21 @@ export function hasTool(name: 'cjpeg' | 'djpeg' | 'jpegtran'): boolean {
   return ok;
 }
 
+let cjpegMajorFound: number | undefined;
+
+/**
+ * The major version of the installed libjpeg-turbo (from `cjpeg -version`, which prints it on stderr), or 0 when
+ * it cannot be read. cjpeg writes 12-bit and lossless files only from version 3.
+ */
+export function cjpegMajor(): number {
+  if (cjpegMajorFound === undefined) {
+    const run = spawnSync('cjpeg', ['-version'], { encoding: 'utf8' });
+    const match = /version (\d+)\./.exec(`${run.stderr ?? ''}${run.stdout ?? ''}`);
+    cjpegMajorFound = match ? Number(match[1]) : 0;
+  }
+  return cjpegMajorFound;
+}
+
 const cacheRoot = join(import.meta.dirname, '..', '..', 'node_modules', '.cache', 'image-decode-test');
 
 /** Runs `fn` with a fresh directory under node_modules/.cache, removed afterwards. */

@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from './support/parse.ts';
-import { expectThrows, hasTool, withTempDir } from './support/tools.ts';
+import { cjpegMajor, expectThrows, hasTool, withTempDir } from './support/tools.ts';
 
 /** A PGM (grey) or PPM (colour) image of a pattern with edges and gradients. */
 function pattern(width: number, height: number, colour: boolean): Uint8Array {
@@ -39,6 +39,16 @@ function cjpeg(args: string[], width = 37, height = 21, colour = true): Uint8Arr
 
 const available = hasTool('cjpeg');
 
+/**
+ * A file that only libjpeg-turbo 3 or later can write (12-bit samples, lossless). With an older cjpeg (Ubuntu's
+ * package is 2.1) the test reads the copy in test/fixtures/cjpeg-3, written by cjpeg 3.2.1 with the same arguments
+ * from the same pattern.
+ */
+function cjpeg3(args: string[], fixture: string): Uint8Array {
+  if (cjpegMajor() >= 3) return cjpeg(args);
+  return new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', 'cjpeg-3', fixture)));
+}
+
 describe.skipIf(!available)('files written by cjpeg', () => {
   const accepted: [string, string[], number, number, boolean, number][] = [
     ['grey', ['-grayscale'], 37, 21, true, 1],
@@ -66,20 +76,29 @@ describe.skipIf(!available)('files written by cjpeg', () => {
     expect(frame.components).toHaveLength(components);
   });
 
-  const refused: [string, string[], string, string][] = [
+  const refused: [string, string[], string, string, string?][] = [
     ['progressive', ['-progressive'], 'UNSUPPORTED', 'progressive'],
     ['progressive grey', ['-progressive', '-grayscale'], 'UNSUPPORTED', 'progressive'],
     ['arithmetic coding', ['-arithmetic'], 'UNSUPPORTED', 'arithmetic'],
     ['arithmetic and progressive', ['-arithmetic', '-progressive'], 'UNSUPPORTED', 'arithmetic'],
-    ['12-bit samples', ['-precision', '12'], 'UNSUPPORTED', 'precision'],
-    ['lossless', ['-lossless', '1'], 'UNSUPPORTED', 'lossless'],
+    ['12-bit samples', ['-precision', '12'], 'UNSUPPORTED', 'precision', 'precision-12.jpg'],
+    ['lossless', ['-lossless', '1'], 'UNSUPPORTED', 'lossless', 'lossless-1.jpg'],
     ['RGB without colour transform', ['-rgb'], 'UNSUPPORTED', 'color-transform'],
     ['quality 5 without baseline tables (16-bit quantisation values)', ['-quality', '5'], 'UNSUPPORTED', 'precision'],
   ];
 
-  it.each(refused)('refuses %s', (_name, args, code, reason) => {
-    const error = expectThrows(() => parse(cjpeg(args)), code as 'UNSUPPORTED');
+  it.each(refused)('refuses %s', (_name, args, code, reason, fixture) => {
+    const file = fixture ? cjpeg3(args, fixture) : cjpeg(args);
+    const error = expectThrows(() => parse(file), code as 'UNSUPPORTED');
     expect(error.details.reason).toBe(reason);
+  });
+
+  it.skipIf(cjpegMajor() < 3)('the copies in test/fixtures/cjpeg-3 are what this cjpeg writes', () => {
+    for (const [, args, , , fixture] of refused) {
+      if (!fixture) continue;
+      const kept = new Uint8Array(readFileSync(join(import.meta.dirname, 'fixtures', 'cjpeg-3', fixture)));
+      expect(cjpeg(args), fixture).toEqual(kept);
+    }
   });
 
   it('refuses a sequential file of three scans', () => {

@@ -29,10 +29,12 @@ describe('package.json', () => {
     });
   });
 
-  it('is private until the first release, which a changeset cuts as 0.1.0', () => {
-    expect(manifest.private).toBe(true);
-    expect(manifest.version).toBe('0.0.0');
-    expect(readFileSync(fileURLToPath(new URL('../.changeset/first-release.md', import.meta.url)), 'utf8')).toMatch(/^---\n"@inkvero\/image-decode": minor\n---\n/);
+  it('can be published, and its version has a section in the changelog', () => {
+    expect(manifest.private).toBeUndefined();
+    expect(manifest.version).toMatch(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
+    expect(manifest.version).not.toBe('0.0.0');
+    const changelog = readFileSync(fileURLToPath(new URL('../CHANGELOG.md', import.meta.url)), 'utf8');
+    expect(changelog.split('\n')).toContain(`## ${manifest.version}`);
   });
 
   it('publishes only the build, the licence, the notice and the IJG README the notice refers to', () => {

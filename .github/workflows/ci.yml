@@ -32,12 +32,14 @@ jobs:
         run: npm ci
 
       # libjpeg-turbo's cjpeg writes test images and its djpeg is the decoder the
-      # tests compare against. In CI a missing tool fails the tests instead of
-      # skipping them.
+      # tests compare against; libpng and a C compiler build the small reader
+      # the PNG tests compare with (test/support/png-reference.c). In CI a
+      # missing tool fails the tests instead of skipping them.
       - name: Test tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libjpeg-turbo-progs
+          sudo apt-get install -y --no-install-recommends libjpeg-turbo-progs libpng-dev pkg-config build-essential
+          pkg-config --modversion libpng16 zlib
           cjpeg -version
           djpeg -version
           grep -o -m1 -E 'avx2|sse2' /proc/cpuinfo | head -n1 | sed 's/^/processor has: /'

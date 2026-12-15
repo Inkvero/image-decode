@@ -28,6 +28,11 @@ length is checked against the bytes that remain and the caps before it is used; 
 in the file before that value is checked; the width and height are checked against `maxSide` and `maxPixels` before
 the output is allocated. The decoder reads only the scan data the parser delimited.
 
+**PNG.** `decodePngLuma` follows the same principle: one strict form (8-bit, not interlaced), every chunk's length
+and CRC checked before its contents are used, the number of chunks and the bytes after `IEND` capped, the size of
+the image fixed from the header before anything is allocated, and every refusal named
+([README](README.md#png-decodepngluma)).
+
 **What it protects against.**
 
 - *Running out of time.* The time limit (`timeoutMs`, 10 s by default) and the abort signal are checked at least
@@ -44,6 +49,12 @@ the output is allocated. The decoder reads only the scan data the parser delimit
   pixel (libjpeg-turbo's default build, with its SIMD inverse DCT). Luma blocks past an energy bound at which the
   16-bit steps of that SIMD code could overflow are refused (`coefficient-range`): the bound is derived in
   [docs/api.md](docs/api.md#the-energy-bound), and real images stay far below it.
+- *Compression bombs (PNG).* The image data is inflated in pieces of 16,384 bytes, and the size the header
+  promises is the size that is allowed: the count of inflated bytes is checked before any byte of a piece is used,
+  so a stream that inflates past the image is stopped within one piece of the expected size (`image-overrun`),
+  by size and not by time. A test stream of 512 MiB of zeros in 521,832 bytes, against an expected size of
+  1,000,000 bytes, was stopped at 1,015,808 bytes in under a millisecond. The inflated data of an accepted file is
+  at most 160,020,000 bytes (4 bytes for each of 40,000,000 pixels, and a filter byte for each of 20,000 rows).
 - *Leaks of file content.* Errors carry codes, fixed words and numbers only.
 
 Nothing in a file is executed, no file or network access happens, and nothing is written. There are no runtime
@@ -57,13 +68,29 @@ parser and the decoder run behind proxies that fail the test on any read outside
 
 **Known limits.**
 
+- *PNG: memory while the call runs.* What a `decodePngLuma` call **keeps** is the copy of the input (at most
+  20 MB), the result (one byte per pixel, at most 40 MB) and two rows of the image, besides zlib's state of a few
+  hundred kilobytes. Separately, while the call runs, the output pieces of the inflate add to the peak until they
+  are collected: each is a new buffer, freed only when the garbage collector runs, so the peak is higher than what
+  the call keeps. Measured: input + result + 4 MB of array buffers (11 MB of resident memory) for a 9 MP RGBA
+  page, and input + result + 10 MB (13 MB) for a 34.8 MP RGBA page. The bound that the tests check is input +
+  result + 64 MiB.
 - *Calls at the same time share the process.* The limits apply to one call; a caller that decodes several images at
   once bounds the number itself (eight at once kept the event loop waiting about 100 ms in a measurement).
 
 - *It is not an isolation boundary.* The call runs on the thread that makes it, and its memory is that of the
   process. For hard isolation, run untrusted decodes in a child process with its own memory limit.
-- *Baseline JPEG and luma only.* Other JPEG processes and formats are refused, not decoded; colour profiles, EXIF
-  orientation and thumbnails are not read.
+- *Baseline JPEG, 8-bit PNG and luma only.* Other JPEG processes, other PNG forms (1-, 2-, 4- and 16-bit,
+  interlaced) and other formats are refused, not decoded; gamma and colour profiles, EXIF orientation and
+  thumbnails are not read, and PNG alpha is composited over white.
+
+## Limits for PNG
+
+The same limits as for JPEG apply to each call: 20 MB of input (`maxBytes`), 40 million pixels (`maxPixels`),
+20,000 pixels a side (`maxSide`) and 10 s (`timeoutMs`; 60 s at most). Fixed caps besides: at most 4,096 chunks
+(`maxChunks`, `IHDR` and `IEND` included) and at most 16 bytes after `IEND`. The time limit and the abort signal
+are checked for every 64 kB of chunk data (CRC), before each piece of image data given to zlib, for each piece it
+returns, for every row, and every 10 ms while a call waits for zlib.
 
 ## Measured worst cases
 

@@ -117,6 +117,20 @@ Every file decoded to 40,000,000 bytes of luma. The luma blocks of a 40-million-
 so the inverse-transform work is at most that of the dense rows; the rest of a 20 MB input can only add Huffman
 decoding of chroma blocks, which is cheaper per byte.
 
+PNG files at the default `maxPixels` (20,000 x 2,000) and at the size of an A4 page scanned at 600 dpi (4,960 x
+7,016, 34.8 million pixels), decoded under the default limits in a fresh Node 26 process on an Apple-silicon laptop
+(load average 2 to 3), the median of 3 runs. Paeth on every row is the most filter work per pixel; "mixed" uses all
+five filters. The memory the call keeps, and its measured peak, are under "PNG: memory while the call runs" above.
+
+| Image | Input | Time (processor) |
+| --- | --- | --- |
+| 40 MP grey, Paeth | 0.4 MB | 105 ms |
+| 40 MP RGBA, Paeth | 0.9 MB | 456 ms |
+| 34.8 MP grey, Paeth | 0.8 MB | 109 ms |
+| 34.8 MP RGB, Paeth | 1.9 MB | 319 ms |
+| 34.8 MP RGBA, Paeth | 1.9 MB | 435 ms |
+| 34.8 MP RGBA, mixed filters | 2.2 MB | 336 ms |
+
 ## Supported versions
 
 Until 1.0, security fixes go into the latest published version only. After 1.0, the latest minor release of the current major version receives security fixes.

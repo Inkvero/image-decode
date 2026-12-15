@@ -41,3 +41,9 @@ The file it follows, src/jidctint.c of libjpeg-turbo 3.2.1, carries these lines:
 
 The rest of the package is the work of The Inkvero Authors, under the Apache
 License, Version 2.0.
+
+The test images in test/fixtures/pngsuite/ are PngSuite, by Willem van Schaik
+(http://www.schaik.com/pngsuite/), used under its licence: permission to use,
+copy, modify and distribute the images for any purpose and without fee is
+granted (see test/fixtures/pngsuite/LICENSE). They are used only by the tests
+and are not part of the published package.

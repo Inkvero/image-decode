@@ -11,10 +11,22 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { decodePngLuma } from '../src/index.ts';
-import { chunk, concat, filterImage, hasReservedBitType, lcg, lumaOfRgba, lumaOfRows, paeth, plte, png, rowsOf, trns, type ColourType, type Extras, type FilterMode } from './support/png.ts';
+import { chunk, chunksOf, concat, filterImage, hasReservedBitType, lcg, lumaOfRgba, lumaOfRows, paeth, plte, png, rowsOf, trns, type ColourType, type Extras, type FilterMode } from './support/png.ts';
 import { differing, hasLibpng, isBlocking, libpngRead, pngjsRgba, pngjsRgbaOpaque, type LibpngMessage } from './support/reference.ts';
 
 const libpng = hasLibpng();
+
+/**
+ * libpng's messages on a file, without one that libpng 1.6.47 to 1.6.58 give in error: "hIST: out of place" on an
+ * `hIST` in its right place, after `PLTE` and before `IDAT` (fixed in libpng 1.6.59). It is left out only when the
+ * `hIST` is in that place.
+ */
+function libpngMessages(bytes: Uint8Array): LibpngMessage[] {
+  const types = chunksOf(bytes).map((c) => c.type);
+  const at = types.indexOf('hIST');
+  const inPlace = at > 0 && types.indexOf('PLTE') >= 0 && types.indexOf('PLTE') < at && at < types.indexOf('IDAT');
+  return libpngRead(bytes).messages.filter((m) => !(inPlace && m.chunk === 'hIST' && m.message === 'hIST: out of place'));
+}
 
 interface Verdict {
   pngjs: number;
@@ -38,7 +50,7 @@ describe('PngSuite and generated files against pngjs and libpng', () => {
       const bytes = new Uint8Array(readFileSync(join(dir, f)));
       const v = compare((await decodePngLuma(bytes)).data, bytes);
       expect(v, f).toEqual({ pngjs: 0, libpng: 0 });
-      if (libpng) expect(libpngRead(bytes).messages, f).toEqual([]);
+      if (libpng) expect(libpngMessages(bytes), f).toEqual([]);
       n += 1;
     }
     expect(n).toBe(54);

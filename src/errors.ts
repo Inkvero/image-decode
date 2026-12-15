@@ -6,9 +6,11 @@ import type { DecodeLimits } from './limits.ts';
 export type ImageDecodeErrorCode =
   /** The bytes are not a JPEG file: they do not start with the start-of-image marker (`FF D8`). */
   | 'NOT_JPEG'
-  /** A JPEG file in a form this version does not decode; `details.reason` names the form. */
+  /** The bytes are not a PNG file: they do not start with the PNG signature (`89 50 4E 47 0D 0A 1A 0A`). */
+  | 'NOT_PNG'
+  /** A file in a form this version does not decode; `details.reason` names the form. */
   | 'UNSUPPORTED'
-  /** A JPEG file that breaks the format or the accepted form; `details.reason` names what, `details.offset` where. */
+  /** A file that breaks the format or the accepted form; `details.reason` names what, `details.offset` where. */
   | 'DAMAGED'
   /** A limit was reached; `details.limit` names it and `details.value` is the limit in force. */
   | 'LIMIT_EXCEEDED'
@@ -21,7 +23,7 @@ export type ImageDecodeErrorCode =
   /** A defect in this library, not a problem with the input: please report it. */
   | 'INTERNAL';
 
-/** Why a JPEG file is `UNSUPPORTED`. */
+/** Why a file is `UNSUPPORTED`. The JPEG reasons come first, then the PNG ones. */
 export type UnsupportedReason =
   /** Progressive coding (`SOF2`). */
   | 'progressive'
@@ -46,11 +48,17 @@ export type UnsupportedReason =
   /** A JFIF segment with a major version other than 1. */
   | 'jfif-version'
   /** A marker of no other kind in this list (`DNL`, `TEM`, `JPG`, `JPGn`, a reserved marker). */
-  | 'marker';
+  | 'marker'
+  /** PNG: samples of 1, 2, 4 or 16 bits (only 8 bits are decoded). */
+  | 'bit-depth'
+  /** PNG: an interlaced image (Adam7). */
+  | 'interlace'
+  /** PNG: a critical chunk (upper-case first letter) other than `IHDR`, `PLTE`, `IDAT` and `IEND`. */
+  | 'critical-chunk';
 
-/** What is broken when a JPEG file is `DAMAGED`. */
+/** What is broken when a file is `DAMAGED`. The JPEG reasons come first, then the PNG ones; two are shared. */
 export type DamagedReason =
-  /** The data ends before the file does. */
+  /** The data ends before the file does (JPEG and PNG). */
   | 'truncated'
   /** A byte that is not `FF` where a marker must start. */
   | 'expected-marker'
@@ -94,13 +102,43 @@ export type DamagedReason =
   | 'coefficient-overrun'
   /** A luma block whose dequantised coefficients have more energy than 8-bit samples can give (see the README). */
   | 'coefficient-range'
-  /** More than 16 bytes after the end-of-image marker. */
+  /** More than 16 bytes after the end-of-image marker, or after the `IEND` chunk of a PNG file. */
   | 'trailing-data'
   /** No scan before the end-of-image marker. */
-  | 'no-scan';
+  | 'no-scan'
+  /** PNG: a chunk length over 2^31 - 1, or one that does not fit what the chunk holds (`IHDR`, `PLTE`, `tRNS`, `IEND`). */
+  | 'chunk-length'
+  /** PNG: a chunk type that is not four ASCII letters. */
+  | 'chunk-type'
+  /** PNG: a chunk whose CRC does not match its type and data, for every chunk, ancillary ones included. */
+  | 'crc'
+  /** PNG: chunks out of order: not `IHDR` first, a second `IHDR`, `PLTE` or `tRNS`, `PLTE` after `tRNS`, either after `IDAT`, `tRNS` before the palette, or a chunk between two `IDAT` chunks. */
+  | 'chunk-order'
+  /** PNG: an image header with a width or height of 0 or over 2^31 - 1, a bit depth and colour type the format does not define, or a compression, filter or interlace method it does not define. */
+  | 'image-header'
+  /** PNG: a palette image without `PLTE` before its image data, or `PLTE` in a grey image. */
+  | 'palette'
+  /** PNG: `tRNS` in an image with an alpha channel, with more entries than the palette, or with a value over 255. */
+  | 'transparency'
+  /** PNG: no `IDAT` chunk before `IEND`. */
+  | 'no-image-data'
+  /** PNG: image data that does not start with a zlib header for deflate with a window of at most 32 kB, a correct check and no preset dictionary. */
+  | 'zlib-header'
+  /** PNG: image data that zlib does not inflate, or whose checksum (Adler-32) is wrong or missing. */
+  | 'image-data'
+  /** PNG: image data that ends before the image does. */
+  | 'image-underrun'
+  /** PNG: image data that inflates to more bytes than the image holds. */
+  | 'image-overrun'
+  /** PNG: bytes in the `IDAT` chunks after the end of the zlib stream. */
+  | 'image-data-after-end'
+  /** PNG: a row whose filter type is above 4. */
+  | 'filter-type'
+  /** PNG: a pixel whose palette index is not below the number of palette entries. */
+  | 'palette-index';
 
-/** A limit an error can name: one of the options, or one of the fixed caps on the segments before the scan. */
-export type LimitName = keyof DecodeLimits | 'maxSegments' | 'maxHeaderBytes';
+/** A limit an error can name: one of the options, or one of the fixed caps on the structure of the file. */
+export type LimitName = keyof DecodeLimits | 'maxSegments' | 'maxHeaderBytes' | 'maxChunks';
 
 /**
  * Extra context of an error. Never holds bytes taken from the file: only numbers and the fixed words below.

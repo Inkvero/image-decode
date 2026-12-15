@@ -38,8 +38,9 @@ export const MAX_SEGMENTS = 256;
 export const MAX_HEADER_BYTES = 1_000_000;
 
 /**
- * The most bytes allowed after the end-of-image marker, of any value; they are ignored. Some scanners pad the image
- * to a multiple of 4 bytes; a second image or an appended payload is longer and refused.
+ * The most bytes allowed after the end-of-image marker (or after the `IEND` chunk of a PNG file), of any value; they
+ * are ignored. Some scanners pad the image to a multiple of 4 bytes; a second image or an appended payload is longer
+ * and refused.
  */
 export const MAX_TRAILING_BYTES = 16;
 
@@ -76,3 +77,29 @@ export const MAX_BLOCK_ENERGY: number = 2_047 * 2_047;
 
 /** The bytes the scan data is read in between two checks of the time limit and the abort signal. */
 export const SCAN_CHUNK = 65_536;
+
+// PNG.
+
+/** The most chunks a PNG file may have, `IHDR` and `IEND` included (`maxChunks`). */
+export const MAX_CHUNKS = 4_096;
+
+/** The largest chunk length, width and height the PNG format allows: 2^31 - 1. */
+export const MAX_PNG_NUMBER = 0x7fff_ffff;
+
+/** The bytes a chunk's CRC is computed over between two checks of the time limit and the abort signal. */
+export const CRC_SLICE = 65_536;
+
+/** The most image data given to zlib at once; each piece comes after a check of the time limit and the abort signal. */
+export const INFLATE_PIECE = 65_536;
+
+/** The size of zlib's output chunks: the most inflated bytes taken between two checks, and past the expected size. */
+export const INFLATE_CHUNK = 16_384;
+
+/** How often the time limit and the abort signal are checked while a call waits on zlib, in milliseconds. */
+export const WATCHDOG_MS = 10;
+
+/**
+ * The most bytes the image data of an accepted PNG file inflates to: a filter byte for each of at most 20,000 rows
+ * (`maxSide`) and 4 bytes for each of at most 40,000,000 pixels (`maxPixels`, RGBA).
+ */
+export const MAX_INFLATED_BYTES = 160_020_000;

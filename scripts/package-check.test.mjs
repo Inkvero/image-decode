@@ -32,6 +32,7 @@ const EXPORTS = [
   "LumaImage",
   "UnsupportedReason",
   "decodeJpegLuma",
+  "decodePngLuma",
   "defaultLimits",
 ];
 

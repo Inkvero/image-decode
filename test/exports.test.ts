@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 /** Every name the public entry exports, values and types, as the published declaration file has it. */
 const PUBLIC = [
   'DamagedReason', 'DecodeLimits', 'DecodeOptions', 'ImageDecodeError', 'ImageDecodeErrorCode', 'ImageDecodeErrorDetails', 'LimitName', 'LumaImage',
-  'UnsupportedReason', 'decodeJpegLuma', 'defaultLimits',
+  'UnsupportedReason', 'decodeJpegLuma', 'decodePngLuma', 'defaultLimits',
 ];
 
 /** The exported names of a bundled declaration file; an export of an unknown form fails the test. */
@@ -53,7 +53,7 @@ describe('the public entry', () => {
   });
 
   it('exports exactly these values at run time', () => {
-    expect(Object.keys(entry).sort()).toEqual(['ImageDecodeError', 'decodeJpegLuma', 'defaultLimits']);
+    expect(Object.keys(entry).sort()).toEqual(['ImageDecodeError', 'decodeJpegLuma', 'decodePngLuma', 'defaultLimits']);
   });
 
   it('declares exactly these names in the published declarations', () => {
@@ -61,7 +61,7 @@ describe('the public entry', () => {
   });
 
   it('publishes the error codes', () => {
-    for (const code of ['NOT_JPEG', 'UNSUPPORTED', 'DAMAGED', 'LIMIT_EXCEEDED', 'TIMEOUT', 'ABORTED', 'INVALID_ARGUMENT', 'INTERNAL']) {
+    for (const code of ['NOT_JPEG', 'NOT_PNG', 'UNSUPPORTED', 'DAMAGED', 'LIMIT_EXCEEDED', 'TIMEOUT', 'ABORTED', 'INVALID_ARGUMENT', 'INTERNAL']) {
       expect(dts).toContain(`"${code}"`);
     }
   });
@@ -72,18 +72,23 @@ describe('the public entry', () => {
       expect(body, name).toBeDefined();
       return [...body!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!).sort();
     };
-    expect(members('ImageDecodeErrorCode')).toEqual(['ABORTED', 'DAMAGED', 'INTERNAL', 'INVALID_ARGUMENT', 'LIMIT_EXCEEDED', 'NOT_JPEG', 'TIMEOUT', 'UNSUPPORTED']);
+    expect(members('ImageDecodeErrorCode')).toEqual(['ABORTED', 'DAMAGED', 'INTERNAL', 'INVALID_ARGUMENT', 'LIMIT_EXCEEDED', 'NOT_JPEG', 'NOT_PNG', 'TIMEOUT', 'UNSUPPORTED']);
     expect(members('UnsupportedReason')).toEqual(
-      ['arithmetic', 'color-transform', 'components', 'extended', 'hierarchical', 'jfif-version', 'lossless', 'marker', 'precision', 'progressive', 'sampling', 'scans'].sort(),
+      [
+        'arithmetic', 'color-transform', 'components', 'extended', 'hierarchical', 'jfif-version', 'lossless', 'marker', 'precision', 'progressive', 'sampling', 'scans',
+        'bit-depth', 'interlace', 'critical-chunk',
+      ].sort(),
     );
     expect(members('DamagedReason')).toEqual(
       [
         'coefficient-overrun', 'coefficient-range', 'entropy-data', 'expected-marker', 'frame-header', 'huffman-code', 'huffman-table', 'marker-after-scan', 'missing-table', 'no-scan',
         'quantization-table', 'restart-count', 'restart-order', 'scan-before-frame', 'scan-components', 'scan-overrun', 'scan-parameters', 'scan-underrun', 'second-frame', 'segment-length',
         'table-id', 'trailing-data', 'truncated', 'unexpected-marker',
+        'chunk-length', 'chunk-type', 'crc', 'chunk-order', 'image-header', 'palette', 'transparency', 'no-image-data', 'zlib-header', 'image-data', 'image-underrun',
+        'image-overrun', 'image-data-after-end', 'filter-type', 'palette-index',
       ].sort(),
     );
-    expect(members('LimitName')).toEqual(['maxHeaderBytes', 'maxSegments']);
+    expect(members('LimitName')).toEqual(['maxChunks', 'maxHeaderBytes', 'maxSegments']);
     expect(dts).toMatch(/type LimitName = keyof DecodeLimits \|/);
     for (const key of ['maxBytes', 'maxPixels', 'maxSide', 'timeoutMs']) expect(dts).toMatch(new RegExp(`\\b${key}: number;`));
   });

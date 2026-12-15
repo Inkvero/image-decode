@@ -1,7 +1,8 @@
 // Copyright 2026 The Inkvero Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ImageDecodeErrorCode } from '../src/index.ts';
+import { decodeJpegLuma, type ImageDecodeErrorCode } from '../src/index.ts';
+import { decodableJpeg } from './support/encode.ts';
 import {
   acTable,
   adobe,
@@ -166,7 +167,7 @@ const cases: Case[] = [
   ['an empty first restart interval', jpeg({ width: 64, height: 48, restartInterval: 6, data: [0xff, 0xd0, 1] }), 'DAMAGED', 'entropy-data'],
   ['an interval set by DRI 0 after a DRI 5', jpeg({ width: 64, height: 48, restartInterval: 5, after: [dri(0)] }), 'DAMAGED', 'restart-count'],
   ['17 bytes after EOI', jpeg({ trailing: new Array<number>(17).fill(0) }), 'DAMAGED', 'trailing-data'],
-  ['a second image after EOI', concat(jpeg(), jpeg()), 'DAMAGED', 'trailing-data'],
+  ['an appended payload that is not a JPEG', concat(jpeg(), new Array<number>(100).fill(0x51)), 'DAMAGED', 'trailing-data', jpeg().length],
 ];
 
 describe('the marker parser refuses, by name', () => {
@@ -187,5 +188,18 @@ describe('the marker parser refuses, by name', () => {
       const error = expectThrows(() => parse(after(segment(m, [8, 0, 8, 0, 8, 1, 1, 0x11, 0]))), 'UNSUPPORTED');
       expect(error.details.offset, m.toString(16)).toBe(2);
     }
+  });
+});
+
+describe('a second image after EOI', () => {
+  it('is accepted by the parser, which ends the first image at its own EOI', () => {
+    const first = jpeg();
+    expect(parse(guarded(concat(first, jpeg()))).entropyEnd).toBe(first.length - 2);
+  });
+
+  it('gives the luma of the file cut at the first EOI', async () => {
+    const first = decodableJpeg({ seed: 5 });
+    const cut = await decodeJpegLuma(first);
+    expect(await decodeJpegLuma(concat(first, decodableJpeg({ seed: 6 })))).toEqual(cut);
   });
 });

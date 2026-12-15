@@ -4,10 +4,11 @@
 // The marker parser: one forward pass over a JPEG file, from SOI to EOI, without recursion. It accepts the markers
 // of a baseline file (T.81 Annex B) and nothing else, checks every length against the bytes that remain and the
 // caps before it is used, and allocates only tables of fixed size. The scan data is walked once to find its end
-// and to check the restart markers; it is not decoded here.
+// and to check the restart markers; it is not decoded here. What may follow the EOI is checked in `trailing.ts`.
 
 import { damaged, ImageDecodeError, limitError, unsupported, type UnsupportedReason } from './errors.ts';
 import { MAX_BLOCKS_PER_MCU, MAX_HEADER_BYTES, MAX_HUFFMAN_SYMBOLS, MAX_SEGMENTS, MAX_TABLE_ID, MAX_TRAILING_BYTES, SCAN_CHUNK } from './limits.ts';
+import { walkFurtherImages } from './trailing.ts';
 import type { Work } from './work.ts';
 
 /** A Huffman table as the file defines it. */
@@ -412,7 +413,8 @@ function* readScanData(bytes: Uint8Array, start: number, mcuCount: number, inter
     if (m === 0xda) throw unsupported('scans', i);
     if (m !== 0xd9) throw damaged('marker-after-scan', i);
     if (restarts !== expected) throw damaged('restart-count', i);
-    if (length - (j + 1) > MAX_TRAILING_BYTES) throw damaged('trailing-data', j + 1);
+    // More than 16 bytes after EOI must be further complete images, walked by their markers and never decoded.
+    if (length - (j + 1) > MAX_TRAILING_BYTES) yield* walkFurtherImages(bytes, j + 1, work);
     return { end: i, restartMarkers: restarts };
   }
 }

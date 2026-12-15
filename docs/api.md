@@ -63,8 +63,8 @@ const defaultLimits: Readonly<DecodeLimits>; // frozen
 
 Fixed caps, not options (named in `details.limit` when reached): `maxSegments` (256 marker segments from `SOI` to
 the scan header) and `maxHeaderBytes` (1,000,000 bytes from `SOI` to the end of the scan header). Fixed rules: at most
-256 symbols in a Huffman table, table numbers 0 to 3, at most 16 bytes after `EOI`, and the energy bound of luma
-blocks (2,047 squared, [below](#the-energy-bound)).
+256 symbols in a Huffman table, table numbers 0 to 3, at most 16 bytes after `EOI`, or after the last of up to 15
+further JPEG images, and the energy bound of luma blocks (2,047 squared, [below](#the-energy-bound)).
 
 ## Errors
 

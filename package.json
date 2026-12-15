@@ -1,6 +1,6 @@
 {
   "name": "@inkvero/image-decode",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A Node library that decodes untrusted baseline JPEG images to 8-bit luma under fixed limits, and refuses every other form by name.",
   "license": "Apache-2.0 AND IJG",
   "author": "Afzal Ahmad",

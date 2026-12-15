@@ -1,7 +1,13 @@
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
 
 /** The test files that measure time: run one at a time, after all the others, so that no other file competes. */
-const TIMED = ['test/time.test.ts', 'test/png-time.test.ts', 'test/png-busy.test.ts', 'test/png-memory.test.ts'];
+const TIMED = [
+  'test/time.test.ts',
+  'test/further-images-time.test.ts',
+  'test/png-time.test.ts',
+  'test/png-busy.test.ts',
+  'test/png-memory.test.ts',
+];
 
 const config: ViteUserConfig = defineConfig({
   test: {

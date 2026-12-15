@@ -102,7 +102,7 @@ export type DamagedReason =
   | 'coefficient-overrun'
   /** A luma block whose dequantised coefficients have more energy than 8-bit samples can give (see the README). */
   | 'coefficient-range'
-  /** More than 16 bytes after the end-of-image marker, or after the `IEND` chunk of a PNG file. */
+  /** More than 16 bytes after the end-of-image marker that are not further complete JPEG images, or more than 15 further images; or more than 16 bytes after the `IEND` chunk of a PNG file. */
   | 'trailing-data'
   /** No scan before the end-of-image marker. */
   | 'no-scan'

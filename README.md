@@ -133,7 +133,7 @@ file: only the fixed words below and numbers (`offset`, `limit`, `value`).
 | | `scan-overrun` | Whole bytes of scan data left after the last block of an interval or of the image. |
 | | `coefficient-overrun` | A run of zeros or a coefficient past the 64 of a block. |
 | | `coefficient-range` | A luma block past the energy bound above. |
-| | `trailing-data` | More than 16 bytes after `EOI` that are not further whole JPEG images. |
+| | `trailing-data` | More than 16 bytes after `EOI` that are not further whole JPEG images, or more than 15 further images. |
 | `LIMIT_EXCEEDED` | | `details.limit` names the limit (`maxBytes`, `maxPixels`, `maxSide`, `maxSegments`, `maxHeaderBytes`) and `details.value` its value. |
 | `TIMEOUT` | | The time limit passed (`details.limit` `timeoutMs`). |
 | `ABORTED` | | The abort signal fired. |

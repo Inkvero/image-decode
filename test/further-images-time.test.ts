@@ -166,8 +166,9 @@ describe('time limit and abort during the walk', () => {
 describe.each(SHAPES)('a file of 19.9 MB of further images: %s', (_name, build) => {
   const bytes = build();
 
-  // 250 ms: about 45 ms on a recent laptop and 95 to 121 ms on a shared CI runner (Node 22), the same rate as the
-  // first image's own scan walk. The bound catches work that is not linear; test/linear.test.ts counts it exactly.
+  // 250 ms: about 45 ms on the machine this was written on and 95 to 121 ms on a shared CI runner (Node 22), the
+  // same rate as the first image's own scan walk. The bound catches work that is not linear; test/linear.test.ts
+  // counts it exactly.
   it('is accepted within 250 ms of work (best of 3 runs)', async () => {
     const times: number[] = [];
     for (let run = 0; run < 3; run += 1) {

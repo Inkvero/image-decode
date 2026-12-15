@@ -110,7 +110,6 @@ given to `decodeJpegLuma` is `NOT_JPEG`.
 | | `chunk-type` | A chunk type that is not four ASCII letters. |
 | | `crc` | A chunk whose CRC does not match its type and data. |
 | | `chunk-order` | Chunks out of order: not `IHDR` first, a second `IHDR`, `PLTE` or `tRNS`, `PLTE` after `tRNS`, either after `IDAT`, or a chunk between two `IDAT` chunks. |
-| | `chunk-order` | A `PLTE` chunk after a `tRNS` chunk, in every colour type (a palette comes before the transparency that refers to it). |
 | | `image-header` | A width or height of 0 or over 2^31 - 1, or a bit depth, colour type, compression, filter or interlace method the format does not define. |
 | | `palette` | A palette image without `PLTE` before its image data, or `PLTE` in a grey image. |
 | | `transparency` | `tRNS` in an image with an alpha channel, with more entries than the palette, or with a value over 255. |

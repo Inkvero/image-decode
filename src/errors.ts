@@ -122,7 +122,7 @@ export type DamagedReason =
   | 'transparency'
   /** PNG: no `IDAT` chunk before `IEND`. */
   | 'no-image-data'
-  /** PNG: image data that does not start with a zlib header for deflate with a window of at most 32 kB, a correct check and no preset dictionary. */
+  /** PNG: image data that does not start with a zlib header for deflate with a window of at most 32 kB, a correct check and no preset dictionary, or with a window smaller than 32 kB that the whole inflated image does not fit in. */
   | 'zlib-header'
   /** PNG: image data that zlib does not inflate, or whose checksum (Adler-32) is wrong or missing. */
   | 'image-data'

@@ -7,8 +7,8 @@
 // with the samples pngjs reads.
 
 import { deflateSync } from 'node:zlib';
-import { decodePngLuma } from '../src/index.ts';
-import { chunk, CHANNELS, concat, lcg, lumaOfRgba, lumaOfRows, opaque, over, pageRows, plte, png, rowsOf, scanPage, trns, type ColourType, type FilterMode } from './support/png.ts';
+import { decodePngLuma, ImageDecodeError } from '../src/index.ts';
+import { AFTER_IHDR, chunk, CHANNELS, concat, lcg, lumaOfRgba, lumaOfRows, opaque, over, pageRows, plte, png, rowsOf, scanPage, trns, type ColourType, type FilterMode } from './support/png.ts';
 import { pngjsRgba } from './support/reference.ts';
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && Buffer.from(a).equals(Buffer.from(b));
@@ -190,7 +190,7 @@ describe('sizes at the edges', () => {
   }
 });
 
-describe('the compressor does not matter', () => {
+describe('the compressor does not matter, within the window it declares', () => {
   it('decodes the same pixels at zlib levels 0, 1, 6 and 9, with each strategy and every window', async () => {
     const rows = rowsOf(100, 40, 2, (i, y) => (i * y) & 255);
     const expected = lumaOfRows(rows, 2);
@@ -200,9 +200,24 @@ describe('the compressor does not matter', () => {
     // Strategies and windows need their own deflate call.
     const { filterImage } = await import('./support/png.ts');
     const data = filterImage(rows, 3, (y) => y % 5);
-    for (const strategy of [0, 1, 2, 3, 4]) for (const windowBits of [9, 10, 12, 15]) {
-      const z = deflateSync(data, { strategy, windowBits, level: 6 });
-      await expectLuma(png({ w: 100, h: 40, type: 2, rows, z }), expected, 100, 40, `strategy ${strategy} window ${windowBits}`);
+    // The image inflates to 12,040 bytes: windows of 16,384 and 32,768 bytes hold it, and those of 512, 1,024 and 4,096 do not.
+    const small = rowsOf(10, 10, 2, (i, y) => (i * 7 + y * 13) & 255);
+    const smallData = filterImage(small, 3, (y) => y % 5);
+    for (const strategy of [0, 1, 2, 3, 4]) {
+      for (const windowBits of [14, 15]) {
+        const z = deflateSync(data, { strategy, windowBits, level: 6 });
+        await expectLuma(png({ w: 100, h: 40, type: 2, rows, z }), expected, 100, 40, `strategy ${strategy} window ${windowBits}`);
+      }
+      for (const windowBits of [9, 10, 12]) {
+        const z = deflateSync(data, { strategy, windowBits, level: 6 });
+        const error = await decodePngLuma(png({ w: 100, h: 40, type: 2, rows, z })).then(() => undefined, (e: unknown) => e);
+        expect(error, `strategy ${strategy} window ${windowBits}`).toBeInstanceOf(ImageDecodeError);
+        expect((error as ImageDecodeError).code).toBe('DAMAGED');
+        expect((error as ImageDecodeError).details).toEqual({ reason: 'zlib-header', offset: AFTER_IHDR + 8 });
+      }
+      // A 10 x 10 RGB image inflates to 10 x 31 = 310 bytes, which a window of 512 bytes holds.
+      const z = deflateSync(smallData, { strategy, windowBits: 9, level: 6 });
+      await expectLuma(png({ w: 10, h: 10, type: 2, rows: small, z }), lumaOfRows(small, 2), 10, 10, `strategy ${strategy} window 9, 10 x 10`);
     }
   });
 });

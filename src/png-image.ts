@@ -10,7 +10,8 @@
 // - The output is read through the stream's async iterator, in this function, so every check throws normally; no
 //   code that can throw runs in a stream event handler (a throw there would be an uncaught exception).
 // - A feeder writes the data in pieces of at most `INFLATE_PIECE` bytes, after a check before each, waiting for
-//   `drain` or `close` (after a zlib error, the callback of the write that met it is never called).
+//   `drain` or `close` (after a zlib error, the callback of the write that met it is never called). It ends the
+//   stream only once the last piece has been processed, so that how the data is split never changes the result.
 // - zlib works on libuv's thread pool, where a call can wait behind other work. While it waits, a timer checks the
 //   time limit and the abort signal every `WATCHDOG_MS` and ends the stream with their error.
 // - At the end the stream is destroyed and its `close` awaited, whatever happened.
@@ -160,18 +161,42 @@ const drained = (stream: Inflate): Promise<void> =>
   });
 
 /**
+ * Writes `piece` and resolves once the stream has processed it, or has closed (after a zlib error, the callback of
+ * the write that met it is never called). Its listeners only resolve.
+ */
+const written = (stream: Inflate, piece: Uint8Array): Promise<void> =>
+  new Promise((resolve) => {
+    const done = (): void => {
+      stream.off('close', done);
+      resolve();
+    };
+    stream.on('close', done);
+    stream.write(piece, done);
+  });
+
+/**
  * Writes the image data to the stream in pieces of at most `INFLATE_PIECE` bytes (views of the input, no copies),
  * after a check of the time limit and the abort signal before each, then ends it. Never rejects: an error ends the
  * stream with that error, which the stream's reader then throws.
+ *
+ * The stream is ended only once the last piece has been processed. Node's zlib applies the finishing flush to a
+ * write that is still queued when the stream is ended, and when that flush fails (the data does not reach the end
+ * of the zlib stream) the output of that write is never handed out. The bytes inflated before the failure would
+ * then depend on how the data is split into `IDAT` chunks. Ended after the last write, the finishing flush runs on
+ * no input of its own, and every byte the data inflates to is handed out first.
  */
 async function feed(stream: Inflate, bytes: Uint8Array, idat: readonly number[], work: Work): Promise<void> {
   try {
     for (let k = 0; k < idat.length; k += 2) {
       const end = idat[k + 1]!;
+      const last = k + 2 === idat.length;
       for (let at = idat[k]!; at < end; at += INFLATE_PIECE) {
         if (stream.destroyed) return;
         work.checkpoint();
-        if (!stream.write(bytes.subarray(at, Math.min(end, at + INFLATE_PIECE)))) await drained(stream);
+        const stop = Math.min(end, at + INFLATE_PIECE);
+        const piece = bytes.subarray(at, stop);
+        if (last && stop === end) await written(stream, piece);
+        else if (!stream.write(piece)) await drained(stream);
       }
     }
     if (!stream.destroyed) stream.end();

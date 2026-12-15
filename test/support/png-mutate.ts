@@ -188,7 +188,7 @@ export function mutatePng(seed: Seed, next: () => number, crc: (b: Uint8Array) =
         const idats = list.filter((x) => x.type === 'IDAT');
         if (idats.length === 0) break;
         const data = concat(...idats.map((x) => bytes.subarray(x.at + 8, x.at + 8 + x.length)));
-        const m = pick(12);
+        const m = pick(13);
         let z: Uint8Array = data.slice();
         const expected = seed.h * (1 + seed.w * CHANNELS[seed.type]);
         if (m === 0) z[pick(2)] = pick(256);
@@ -202,6 +202,12 @@ export function mutatePng(seed: Seed, next: () => number, crc: (b: Uint8Array) =
         else if (m === 8) z = z.subarray(0, pick(z.length + 1));
         else if (m === 9) z = concat(z, pick(2) === 0 ? deflateSync(new Uint8Array([1, 2, 3])) : Array.from({ length: 1 + pick(40) }, () => pick(256)));
         else if (m === 10) z = streams.bomb;
+        else if (m === 12 && z.length >= 2) {
+          // A smaller window than the data may use: CINFO lowered, with the check bits of FLG computed again.
+          z[0] = (pick(7) << 4) | 8;
+          const flg = z[1]! & 0xe0;
+          z[1] = flg + ((31 - (((z[0]! << 8) | flg) % 31)) % 31);
+        }
         else z = deflateSync(new Uint8Array(expected + (pick(2) === 0 ? -1 : 1)));
         // The same IDAT layout: one chunk with the damaged data.
         const first = idats[0]!.at;

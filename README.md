@@ -109,12 +109,12 @@ given to `decodeJpegLuma` is `NOT_JPEG`.
 | | `chunk-length` | A chunk length over 2^31 - 1, or one that does not fit what the chunk holds (`IHDR`, `PLTE`, `tRNS`, `IEND`). |
 | | `chunk-type` | A chunk type that is not four ASCII letters, or whose third letter is lower case (that bit is reserved and must be clear). |
 | | `crc` | A chunk whose CRC does not match its type and data. |
-| | `chunk-order` | Chunks out of order: not `IHDR` first, a second `IHDR`, `PLTE` or `tRNS`, `PLTE` after `tRNS`, either after `IDAT`, or a chunk between two `IDAT` chunks. |
+| | `chunk-order` | Chunks out of order: not `IHDR` first, a second `IHDR`, `PLTE` or `tRNS`, `PLTE` after `tRNS`, `PLTE` after `bKGD` in colour types 2 and 6, either after `IDAT`, or a chunk between two `IDAT` chunks. |
 | | `image-header` | A width or height of 0 or over 2^31 - 1, or a bit depth, colour type, compression, filter or interlace method the format does not define. |
 | | `palette` | A palette image without `PLTE` before its image data, or `PLTE` in a grey image. |
 | | `transparency` | `tRNS` in an image with an alpha channel, with more entries than the palette, or with a value over 255. |
 | | `no-image-data` | No `IDAT` chunk before `IEND`. |
-| | `zlib-header` | Image data that does not start with a zlib header for deflate with a window of at most 32 kB, a correct check and no preset dictionary. |
+| | `zlib-header` | Image data that does not start with a zlib header for deflate with a window of at most 32 kB, a correct check and no preset dictionary, or with a window smaller than 32 kB that the whole inflated image (`height × (1 + width × channels)` bytes) does not fit in. |
 | | `image-data` | Image data that zlib does not inflate, or whose checksum (Adler-32) is wrong or missing. |
 | | `image-underrun` | Image data that ends before the image does. |
 | | `image-overrun` | Image data that inflates to more bytes than the image holds. |

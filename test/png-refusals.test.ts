@@ -27,6 +27,8 @@ const zWith = (at: number, value: number): Uint8Array => {
   return z;
 };
 const tEXt = (): Uint8Array => chunk('tEXt', [97, 0, 98]);
+const BKGD6 = chunk('bKGD', [0, 1, 0, 2, 0, 3]);
+const rgb = (type: 2 | 6, before: Uint8Array[]): Uint8Array => png({ w: 4, h: 3, type, before });
 
 async function check(name: string, bytes: Uint8Array, expected: Expect, options?: Parameters<typeof decodePngLuma>[1]): Promise<void> {
   let caught: unknown;
@@ -184,6 +186,7 @@ const sections: Record<string, Case[]> = {
     ['one byte of image data', () => withZ(GOOD_Z.subarray(0, 1)), D('image-underrun', 33)],
     ['a header split over two IDAT chunks', () => withZ(GOOD_Z, 1), 'accept'],
     ['a window of 512 bytes', () => withZ(deflateSync(raw(4, 3, 0), { windowBits: 9 })), 'accept'],
+    ['a window of 256 bytes (CINFO 0) and an image of 272 bytes', () => { const z = deflateSync(raw(16, 16, 0)); const flg = z[1]! & 0xe0; return png({ w: 16, h: 16, type: 0, z: concat([0x08, flg + (31 - ((0x08 * 256 + flg) % 31)) % 31], z.subarray(2)) }); }, D('zlib-header', AFTER_IHDR + 8)],
     ['a wrong Adler-32', () => withZ(zWith(GOOD_Z.length - 1, GOOD_Z[GOOD_Z.length - 1]! ^ 1)), D('image-data', 33)],
     ['a missing Adler-32', () => withZ(GOOD_Z.subarray(0, GOOD_Z.length - 4)), D('image-data', 33)],
     ['a reserved block type', () => withZ(concat(GOOD_Z.subarray(0, 2), [0x07], GOOD_Z.subarray(3))), D('image-data', 33)],
@@ -200,6 +203,15 @@ const sections: Record<string, Case[]> = {
     ['a second zlib stream', () => withZ(concat(GOOD_Z, deflateSync(new Uint8Array([1, 2, 3])))), D('image-data-after-end', 41 + GOOD_Z.length)],
     ['70 kB of junk after the stream in 64 kB chunks', () => withZ(concat(GOOD_Z, new Uint8Array(200_000).fill(7)), 65_536), D('image-data-after-end', 41 + GOOD_Z.length)],
     ['junk after the stream, starting in the second chunk', () => withZ(concat(GOOD_Z, [5, 5]), GOOD_Z.length), D('image-data-after-end', 33 + 12 + GOOD_Z.length + 8)],
+  ],
+  'chunk order of bKGD and PLTE': [
+    ['colour type 2, PLTE before bKGD', () => rgb(2, [plte(2), BKGD6]), 'accept'],
+    ['colour type 6, PLTE before bKGD', () => rgb(6, [plte(2), BKGD6]), 'accept'],
+    ['colour type 2, PLTE after bKGD', () => rgb(2, [BKGD6, plte(2)]), D('chunk-order', AFTER_IHDR + 18)],
+    ['colour type 6, PLTE after bKGD', () => rgb(6, [BKGD6, plte(2)]), D('chunk-order', AFTER_IHDR + 18)],
+    ['colour type 2, PLTE after bKGD with another chunk between', () => rgb(2, [BKGD6, tEXt(), plte(2)]), D('chunk-order', AFTER_IHDR + 18 + 15)],
+    ['colour type 3 (unchanged: bKGD before PLTE is accepted, as an ancillary chunk that is skipped)', () => pal({ before: [chunk('bKGD', [1]), plte(4)] }), 'accept'],
+    ['colour type 3 (unchanged: PLTE before bKGD is accepted)', () => pal({ before: [plte(4), chunk('bKGD', [1])] }), 'accept'],
   ],
   'rows and palette indexes': [
     ['filter type 5', () => png({ w: 4, h: 3, type: 0, filterOf: (y) => (y === 1 ? 5 : 0) }), D('filter-type', 33)],

@@ -6,7 +6,8 @@
 // refuses everything else by name. Every length is checked against the bytes that remain before it is used, every
 // chunk's CRC is checked, ancillary chunks other than `tRNS` are passed over by their length without reading what
 // they hold, and the image header is checked against the limits before anything is allocated for the image. The
-// image data is only delimited here, and its zlib header checked; it is inflated in `png-image.ts`.
+// image data is only delimited here, and its zlib header checked: deflate with a window of 32 kB, or with a smaller
+// window only when the whole inflated image fits in it. It is inflated in `png-image.ts`.
 
 import { crc32 } from './crc32.ts';
 import { damaged, ImageDecodeError, limitError, unsupported } from './errors.ts';
@@ -45,6 +46,7 @@ const PLTE = 0x504c5445;
 const IDAT = 0x49444154;
 const IEND = 0x49454e44;
 const TRNS = 0x74524e53;
+const BKGD = 0x624b4744;
 
 /** The most bytes a `PLTE` chunk may hold: 256 entries of 3 bytes. */
 const MAX_PALETTE_BYTES = 768;
@@ -136,6 +138,7 @@ export function* parsePng(bytes: Uint8Array, work: Work): Generator<void, PngLay
   let header: Header | undefined;
   let palette: Uint8Array | undefined;
   let transparency: Uint8Array | undefined;
+  let background = false;
   let phase = BEFORE;
   const idat: number[] = [];
   let idatBytes = 0;
@@ -181,8 +184,10 @@ export function* parsePng(bytes: Uint8Array, work: Work): Generator<void, PngLay
       if (chunks !== 1) throw damaged('chunk-order', pos);
       header = readHeader(bytes, pos, chunkLength, work);
     } else if (type === PLTE) {
-      // tRNS must follow PLTE: a reader that meets PLTE after it drops the transparency.
-      if (palette || transparency || phase !== BEFORE) throw damaged('chunk-order', pos);
+      // tRNS must follow PLTE: a reader that meets PLTE after it drops the transparency. In colour types 2 and 6 bKGD
+      // must follow it too: a reader that meets a suggested palette after bKGD drops the palette with a warning.
+      const suggested = header!.colourType === 2 || header!.colourType === 6;
+      if (palette || transparency || phase !== BEFORE || (suggested && background)) throw damaged('chunk-order', pos);
       if (chunkLength < 3 || chunkLength > MAX_PALETTE_BYTES || chunkLength % 3 !== 0) throw damaged('chunk-length', pos);
       if (header!.colourType === 0 || header!.colourType === 4) throw damaged('palette', pos);
       palette = copyOf(bytes, data, chunkLength);
@@ -214,9 +219,12 @@ export function* parsePng(bytes: Uint8Array, work: Work): Generator<void, PngLay
       if (phase === BEFORE) throw damaged('no-image-data', pos);
       const after = end + 4;
       if (length - after > MAX_TRAILING_BYTES) throw damaged('trailing-data', after);
-      checkZlibHeader(bytes, idat, idatBytes, firstIdat);
       const { width, height, colourType, channels, expected } = header!;
+      checkZlibHeader(bytes, idat, idatBytes, firstIdat, expected);
       return { width, height, colourType, channels, expected, palette, transparency, idat, idatBytes, firstIdat };
+    } else if (type === BKGD) {
+      // Passed over like any other ancillary chunk; only that it came is kept, for the place of a suggested palette.
+      background = true;
     } else if ((bytes[pos + 4]! & 0x20) === 0) {
       throw unsupported('critical-chunk', pos);
     }
@@ -228,11 +236,24 @@ export function* parsePng(bytes: Uint8Array, work: Work): Generator<void, PngLay
 /**
  * Checks the zlib header, the first two bytes of the image data (which may lie in two `IDAT` chunks), from the raw
  * bytes: deflate (method 8), a window of at most 32 kB (CINFO 0 to 7), a correct check, and no preset dictionary.
+ * Then, for a window smaller than 32 kB (CINFO 0 to 6, a window of 2^(CINFO + 8) bytes), that the whole image fits
+ * in it: `expected`, the bytes the image data inflates to, known from the image header, is at most the window. This
+ * runs before anything is inflated.
+ *
+ * zlib, and so Node's inflate, checks a back-reference's distance against the window only when the reference
+ * reaches before the output of the current `inflate()` call. Whether a reference further back than the declared
+ * window is caught therefore depends on how the output falls into calls, and that differs between readers: libpng,
+ * for one, inflates one row per call. When the whole inflated image fits in the declared window, no distance can
+ * reach past the window without also reaching before the start of the data, which every reader refuses. The verdict
+ * then does not depend on how the output is split, and no file accepted here can make another reader report a
+ * distance too far back.
  */
-function checkZlibHeader(bytes: Uint8Array, idat: readonly number[], idatBytes: number, firstIdat: number): void {
+function checkZlibHeader(bytes: Uint8Array, idat: readonly number[], idatBytes: number, firstIdat: number, expected: number): void {
   if (idatBytes < 2) throw damaged('image-underrun', firstIdat);
   const first = idat[0]!;
   const cmf = bytes[first]!;
   const flg = first + 1 < idat[1]! ? bytes[first + 1]! : bytes[idat[2]!]!;
   if ((cmf & 0x0f) !== 8 || cmf >> 4 > 7 || ((cmf << 8) | flg) % 31 !== 0 || (flg & 0x20) !== 0) throw damaged('zlib-header', first);
+  const cinfo = cmf >> 4;
+  if (cinfo < 7 && expected > 2 ** (cinfo + 8)) throw damaged('zlib-header', first);
 }

@@ -78,6 +78,12 @@ describe('the first image is the only one decoded', () => {
     await expectAccepted(withFurther(FIRST, [empty, empty, GOOD()], { after: 16 }));
   });
 
+  it.each([1, 100, 70_000])('accepts a run of %i fill bytes before a table marker and before SOS in a further image', async (run) => {
+    const fill = new Uint8Array(run).fill(0xff);
+    await expectAccepted(withFurther(FIRST, [image(fill, dqt(0), fill, FRAME, fill, SCAN, DATA, EOI)]));
+    await expectAccepted(withFurther(FIRST, [image(dqt(0), FRAME, SCAN, DATA, fill, dqt(1), fill, SCAN, DATA, EOI), GOOD()], { after: 16 }));
+  });
+
   it('accepts a further image of 256 markers and refuses one of 257 (the count of a further image)', async () => {
     await expectAccepted(withFurther(FIRST, [furtherSegments(256)]));
     await expectRefused(withFurther(FIRST, [furtherSegments(257)]));
@@ -270,6 +276,12 @@ describe('every shape outside the form is refused as trailing-data at the end of
     await expectRefused(withFurther(FIRST, [GOOD(), refused]));
     await expectRefused(withFurther(FIRST, [GOOD(), refused, GOOD()], { after: 16 }));
     if (accepted) await expectAccepted(withFurther(FIRST, [accepted]));
+  });
+
+  it.each([100, 70_000])('refuses a run of %i fill bytes in the marker loop that runs to the end of the input', async (run) => {
+    const fill = new Uint8Array(run).fill(0xff);
+    await expectRefused(withFurther(FIRST, [image(dqt(0), fill)]));
+    await expectRefused(withFurther(FIRST, [GOOD(), image(dqt(0), FRAME, SCAN, DATA, dqt(1), fill)]));
   });
 
   it.each(BAD_CODES)('the marker %s in a further image', async (_name, code) => {

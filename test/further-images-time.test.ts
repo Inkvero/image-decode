@@ -13,7 +13,7 @@ import { parseJpeg } from '../src/parse.ts';
 import { runSync, Work } from '../src/work.ts';
 import { decodableJpeg } from './support/encode.ts';
 import { fillRun, furtherSegments, furtherSized, furtherWith, plain, restarts, stuffed, withFurther } from './support/further.ts';
-import { GREY, jpeg } from './support/jpeg.ts';
+import { concat, dqt, EOI, GREY, jpeg, SOI, sof, sos } from './support/jpeg.ts';
 import { expectCode } from './support/tools.ts';
 
 const FIRST = decodableJpeg({ width: 40, height: 24, seed: 11 });
@@ -49,6 +49,10 @@ function trace(bytes: Uint8Array): { work: Work; longestStep: number } {
   return { work, longestStep };
 }
 
+/** A further image whose marker loop holds a run of `size` fill bytes (not scan data). */
+const furtherWithMarkerFill = (size: number): Uint8Array =>
+  concat(SOI, dqt(0), new Uint8Array(size).fill(0xff), sof(8, 8, GREY), sos([{ id: 1, td: 0, ta: 0 }]), plain(10), EOI);
+
 describe('the walk is checked often enough', () => {
   const countOf = (bytes: Uint8Array): number => trace(bytes).work.checkpoints;
   const base = countOf(FIRST);
@@ -59,6 +63,12 @@ describe('the walk is checked often enough', () => {
       const checkpoints = countOf(withFurther(FIRST, [furtherWith(scan(size))])) - base;
       expect(checkpoints, name).toBeGreaterThanOrEqual(Math.floor(size / SCAN_CHUNK));
     }
+  });
+
+  it('makes at least one checkpoint per 64 kB of a run of fill bytes in the marker loop', () => {
+    const size = 3_000_000;
+    const checkpoints = countOf(withFurther(FIRST, [furtherWithMarkerFill(size)])) - base;
+    expect(checkpoints).toBeGreaterThanOrEqual(Math.floor(size / SCAN_CHUNK));
   });
 
   it('makes at least one checkpoint per marker', () => {
@@ -107,6 +117,10 @@ describe('TIMEOUT inside the walk, with a fake clock', () => {
 
   it('is raised in a run of fill bytes', () => {
     expectTimeoutInWalk(withFurther(FIRST, [furtherWith(fillRun(8_000_000))]));
+  });
+
+  it('is raised in a run of fill bytes in the marker loop', () => {
+    expectTimeoutInWalk(withFurther(FIRST, [furtherWithMarkerFill(8_000_000)]));
   });
 
   it('is raised among the markers', () => {

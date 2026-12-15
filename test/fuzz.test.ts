@@ -76,11 +76,13 @@ describe(`${CASES} seeded mutations of valid files (seed ${SEED})`, () => {
     expect(performance.now() - started).toBeLessThan(30_000);
   });
 
-  it('accept 0 to 16 bytes of any value after EOI, and refuse 17 or more as trailing-data', () => {
+  it('accept 0 to 16 bytes of any value after EOI, and refuse 17 or more that do not start an image as trailing-data', () => {
     const next = random(SEED + 2);
     for (let n = 0; n < Math.min(CASES, 2_000); n += 1) {
       const count = Math.floor(next() * 40);
-      const bytes = concat(SEEDS[n % SEEDS.length]!.subarray(0, n % SEEDS.length === 3 ? -2 : undefined), Array.from({ length: count }, () => Math.floor(next() * 256)));
+      // The first byte is never FF: 17 or more bytes that start with FF D8 can be a further image, which is accepted
+      // when it is whole (test/further-images.test.ts holds those cases).
+      const bytes = concat(SEEDS[n % SEEDS.length]!.subarray(0, n % SEEDS.length === 3 ? -2 : undefined), Array.from({ length: count }, (_, k) => Math.floor(next() * (k === 0 ? 255 : 256))));
       // The fourth seed already ends in 2 bytes after EOI; they are taken off above, so `count` is all there is.
       if (count <= MAX_TRAILING_BYTES) expect(runSync(parseJpeg(guarded(bytes), new Work(DEFAULT_LIMITS, undefined))).width, `case ${n}`).toBeGreaterThan(0);
       else {

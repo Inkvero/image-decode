@@ -10,6 +10,7 @@ import { parseJpeg } from '../src/parse.ts';
 import { runSync, Work } from '../src/work.ts';
 import { decodeLuma } from '../src/decode.ts';
 import { app, concat, countsAt, dht, dqt, EOI, GREY, huffmanTable, jfif, jpeg, scanData, scanOf, sof, SOI, sos, YCC_420, YCC_422, YCC_444, type Component } from './support/jpeg.ts';
+import { furtherSegments, furtherWith, plain, stuffed, withFurther } from './support/further.ts';
 import { parseWith } from './support/parse.ts';
 import { expectThrows } from './support/tools.ts';
 
@@ -30,21 +31,41 @@ function workOf(bytes: Uint8Array): { steps: number; checkpoints: number } {
   return { steps: work.steps, checkpoints: work.checkpoints };
 }
 
+/** Runs `make` at three sizes, each twice the last, and checks `steps <= length`, the bound on checkpoints and the growth. */
+function expectLinear(make: (n: number) => Uint8Array, bound: (length: number, n: number) => number): void {
+  const sizes = [262_144, 524_288, 1_048_576];
+  const runs = sizes.map((n) => {
+    const bytes = make(n);
+    return { n, length: bytes.length, ...workOf(bytes) };
+  });
+  for (const run of runs) {
+    expect(run.steps).toBeLessThanOrEqual(run.length);
+    expect(run.checkpoints).toBeLessThanOrEqual(bound(run.length, run.n));
+  }
+  for (let k = 1; k < runs.length; k += 1) {
+    expect(runs[k]!.steps / runs[k - 1]!.steps).toBeLessThan(2.2);
+    expect(runs[k]!.checkpoints / runs[k - 1]!.checkpoints).toBeLessThan(2.2);
+  }
+}
+
 describe('the work is linear in the size of the input', () => {
   it.each(shapes)('%s', (_name, make) => {
-    const sizes = [262_144, 524_288, 1_048_576];
-    const runs = sizes.map((n) => {
-      const bytes = make(n);
-      return { length: bytes.length, ...workOf(bytes) };
-    });
-    for (const run of runs) {
-      expect(run.steps).toBeLessThanOrEqual(run.length);
-      expect(run.checkpoints).toBeLessThanOrEqual(MAX_SEGMENTS + 2 + 2 * Math.ceil(run.length / SCAN_CHUNK));
-    }
-    for (let k = 1; k < runs.length; k += 1) {
-      expect(runs[k]!.steps / runs[k - 1]!.steps).toBeLessThan(2.2);
-      expect(runs[k]!.checkpoints / runs[k - 1]!.checkpoints).toBeLessThan(2.2);
-    }
+    expectLinear(make, (length) => MAX_SEGMENTS + 2 + 2 * Math.ceil(length / SCAN_CHUNK));
+  });
+
+  // With further images the walk adds checkpoints (src/trailing.ts): one per further image, one per marker of a
+  // further image (at most MAX_SEGMENTS each), and one per SCAN_CHUNK bytes of its scan data and of its runs of fill
+  // bytes. The last two are inside the existing term 2 * ceil(length / SCAN_CHUNK), which already counts every byte of
+  // the file twice over, so the bound is the existing one plus `further * (1 + MAX_SEGMENTS)`.
+  const firstImage = (): Uint8Array => jpeg({ components: GREY, data: [1] });
+  const furtherShapes: [name: string, make: (n: number) => Uint8Array, further: (n: number) => number][] = [
+    ['one further image of stuffed bytes', (n) => withFurther(firstImage(), [furtherWith(stuffed(n))]), () => 1],
+    ['one further image of plain scan data', (n) => withFurther(firstImage(), [furtherWith(plain(n))]), () => 1],
+    ['a number of further images that grows with the size, each of 200 markers', (n) => withFurther(firstImage(), Array.from({ length: n / 87_381 }, () => furtherSegments(200, 400))), (n) => n / 87_381],
+  ];
+  it.each(furtherShapes)('%s', (_name, make, further) => {
+    expect(further(1_048_576)).toBeLessThanOrEqual(15);
+    expectLinear(make, (length, n) => MAX_SEGMENTS + 2 + 2 * Math.ceil(length / SCAN_CHUNK) + further(n) * (1 + MAX_SEGMENTS));
   });
 
   it('checks the time limit at least once per 64 kB of scan data, even in a run of fill bytes or stuffed bytes', () => {

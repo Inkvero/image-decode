@@ -277,25 +277,59 @@ describe('the input limit, with a small time limit', () => {
 describe('memory', () => {
   const child = join(import.meta.dirname, 'support', 'memory-child.ts');
   const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
+  const modes = ['cut', 'whole', 'large'] as const;
+  type Mode = (typeof modes)[number];
+  type Line = { rss: number; arrayBuffers: number; heapUsed: number; external: number; pixels: number; input: number };
 
-  // The call keeps a private copy of its input, so the whole file's copy is larger by the further image's bytes; the
-  // bound allows that copy and 2 MB more, so the walk itself may add nothing in proportion to the input.
-  it('grows by at most the larger input copy plus 2 MB more on the whole file than on the file cut at the first EOI (child process, 5 runs)', () => {
-    const growth: Record<'cut' | 'whole', number[]> = { cut: [], whole: [] };
-    const input: Record<'cut' | 'whole', number> = { cut: 0, whole: 0 };
+  // What the walk over the further images could allocate is measured, not the resident memory of the process, which
+  // on a shared runner swings by 5 MB from run to run. In a child process (5 runs per mode, medians):
+  //  - arrayBuffers, the memory of every Uint8Array the call allocates, is exact: the call keeps a private copy of its
+  //    input and the pixels it returns, so a longer input must add its extra bytes and nothing more. Measured over 30
+  //    runs on Node 24 and 26 the difference between two modes was the input difference to the byte, every run. The
+  //    tolerance of 64 kB is under 4% of the smallest difference (1.8 MB) and allows for a small buffer of some
+  //    other part of the runtime appearing during the call.
+  //  - heapUsed, the JavaScript objects of the call, is the same to within about 0.1 MB between modes (a single run
+  //    reached 0.75 MB above the value before the call, of which almost all is the call's own bookkeeping). The bound
+  //    of 1 MB on the difference is more than ten times the observed difference and under a tenth of the smallest
+  //    input difference, so an object per byte of input would be seen.
+  //  - rss is printed. The loose bound of 64 MB on every run (twice the 32 MB a `large` run takes here) only catches
+  //    a gross blow-up; it is not the check.
+  // What it does not see: the counters are sampled when the decoder gives the event loop a turn (at every row of
+  // blocks) and once after the call, so a buffer allocated and collected again between two turns is not counted.
+  const ARRAY_BUFFER_TOLERANCE = 64 * 1024;
+  const HEAP_BOUND = 1_000_000;
+  const RSS_SANITY = 64_000_000;
+
+  it('allocates nothing in proportion to the input in the walk over further images: Uint8Array memory grows by exactly the input difference, JavaScript heap by at most 1 MB (child process, 5 runs per mode)', () => {
+    const runs: Record<Mode, Line[]> = { cut: [], whole: [], large: [] };
     for (let run = 0; run < 5; run += 1) {
-      for (const mode of ['cut', 'whole'] as const) {
+      for (const mode of modes) {
         const result = spawnSync(process.execPath, ['--expose-gc', child, mode], { encoding: 'utf8' });
         expect(result.status, result.stderr).toBe(0);
-        const line = JSON.parse(result.stdout.trim().split('\n').pop()!) as { growth: number; pixels: number; input: number };
+        const line = JSON.parse(result.stdout.trim().split('\n').pop()!) as Line;
         expect(line.pixels).toBe(16_000_000);
-        growth[mode].push(line.growth);
-        input[mode] = line.input;
+        runs[mode].push(line);
       }
     }
-    const [cut, whole] = [median(growth.cut), median(growth.whole)];
-    console.log(`resident growth over the call, median of 5 (MB): cut ${(cut / 1e6).toFixed(2)}, whole ${(whole / 1e6).toFixed(2)}; runs cut ${growth.cut.map((g) => (g / 1e6).toFixed(1)).join(' ')}, whole ${growth.whole.map((g) => (g / 1e6).toFixed(1)).join(' ')}`);
-    expect(input.whole - input.cut).toBe(1_800_000);
-    expect(whole).toBeLessThanOrEqual(cut + (input.whole - input.cut) + 2_000_000);
+    const of = (mode: Mode, key: 'rss' | 'arrayBuffers' | 'heapUsed' | 'external'): number => median(runs[mode].map((line) => line[key]));
+    const input = (mode: Mode): number => runs[mode][0]!.input;
+    const mb = (value: number): string => (value / 1e6).toFixed(2);
+    for (const mode of modes) {
+      console.log(
+        `${mode}: input ${input(mode)} bytes; peak growth over the call, median of 5 (MB): arrayBuffers ${mb(of(mode, 'arrayBuffers'))}, heapUsed ${mb(of(mode, 'heapUsed'))}, external ${mb(of(mode, 'external'))}, rss ${mb(of(mode, 'rss'))} (runs ${runs[mode].map((line) => mb(line.rss)).join(' ')})`,
+      );
+      for (const line of runs[mode]) expect(line.input).toBe(input(mode));
+      for (const line of runs[mode]) expect(line.rss).toBeLessThan(RSS_SANITY);
+    }
+    expect(input('whole') - input('cut')).toBe(1_800_000);
+    expect(input('large') - input('whole')).toBe(10_200_000);
+
+    // `whole` against `cut`, then `large` against `whole`: the further image's bytes are the only difference.
+    for (const [smaller, larger] of [['cut', 'whole'], ['whole', 'large']] as const) {
+      const extra = input(larger) - input(smaller);
+      expect(of(larger, 'arrayBuffers') - of(smaller, 'arrayBuffers'), `${larger} against ${smaller}: Uint8Array memory beyond the input difference`).toBeGreaterThanOrEqual(extra - ARRAY_BUFFER_TOLERANCE);
+      expect(of(larger, 'arrayBuffers') - of(smaller, 'arrayBuffers'), `${larger} against ${smaller}: Uint8Array memory beyond the input difference`).toBeLessThanOrEqual(extra + ARRAY_BUFFER_TOLERANCE);
+      expect(of(larger, 'heapUsed') - of(smaller, 'heapUsed'), `${larger} against ${smaller}: JavaScript heap`).toBeLessThanOrEqual(HEAP_BOUND);
+    }
   });
 });

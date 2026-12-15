@@ -50,11 +50,13 @@ the image fixed from the header before anything is allocated, and every refusal 
   16-bit steps of that SIMD code could overflow are refused (`coefficient-range`): the bound is derived in
   [docs/api.md](docs/api.md#the-energy-bound), and real images stay far below it.
 - *Compression bombs (PNG).* The image data is inflated in pieces of 16,384 bytes, and the size the header
-  promises is the size that is allowed: the count of inflated bytes is checked before any byte of a piece is used,
-  so a stream that inflates past the image is stopped within one piece of the expected size (`image-overrun`),
-  by size and not by time. A test stream of 512 MiB of zeros in 521,832 bytes, against an expected size of
-  1,000,000 bytes, was stopped at 1,015,808 bytes in under a millisecond. The inflated data of an accepted file is
-  at most 160,020,000 bytes (4 bytes for each of 40,000,000 pixels, and a filter byte for each of 20,000 rows).
+  declares is the size that is allowed: the count of inflated bytes is checked before any byte of a piece is used,
+  so `decodePngLuma` stops inflating at most 16 KB past the declared size and refuses the file as `DAMAGED`
+  `image-overrun`. It is refused by size, not by time. A 512 MiB bomb in a stream of 521,832 bytes, under a header
+  of 1,000 x 1,000 grey pixels, was refused in 2 to 5 ms, after taking the expected size plus 14,808 bytes from
+  zlib. Under the largest header the limits allow (2,000 x 20,000 RGBA) it was refused in 116 to 190 ms, which
+  includes decoding the rows that header declares. The inflated data of an accepted file is at most 160,020,000
+  bytes (4 bytes for each of 40,000,000 pixels, and a filter byte for each of 20,000 rows).
 - *Leaks of file content.* Errors carry codes, fixed words and numbers only.
 
 Nothing in a file is executed, no file or network access happens, and nothing is written. There are no runtime

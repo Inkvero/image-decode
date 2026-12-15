@@ -107,7 +107,7 @@ given to `decodeJpegLuma` is `NOT_JPEG`.
 | | `critical-chunk` | A critical chunk (upper-case first letter) other than `IHDR`, `PLTE`, `IDAT` and `IEND`. |
 | `DAMAGED` | `truncated` | The data ends before the file does (also: no `IEND`). |
 | | `chunk-length` | A chunk length over 2^31 - 1, or one that does not fit what the chunk holds (`IHDR`, `PLTE`, `tRNS`, `IEND`). |
-| | `chunk-type` | A chunk type that is not four ASCII letters. |
+| | `chunk-type` | A chunk type that is not four ASCII letters, or whose third letter is lower case (that bit is reserved and must be clear). |
 | | `crc` | A chunk whose CRC does not match its type and data. |
 | | `chunk-order` | Chunks out of order: not `IHDR` first, a second `IHDR`, `PLTE` or `tRNS`, `PLTE` after `tRNS`, either after `IDAT`, or a chunk between two `IDAT` chunks. |
 | | `image-header` | A width or height of 0 or over 2^31 - 1, or a bit depth, colour type, compression, filter or interlace method the format does not define. |

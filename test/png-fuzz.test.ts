@@ -16,7 +16,7 @@ import { CRC_SLICE, DEFAULT_LIMITS, INFLATE_CHUNK, INFLATE_PIECE, MAX_CHUNKS, MA
 import { parsePng, type PngLayout } from '../src/png.ts';
 import { decodePngImage } from '../src/png-image.ts';
 import { runSync, Work } from '../src/work.ts';
-import { chunksOf, hasReservedBitType, lumaOfRgba, lumaOfRows } from './support/png.ts';
+import { chunksOf, lumaOfRgba, lumaOfRows } from './support/png.ts';
 import { mutatePng, pngSeeds, type Seed } from './support/png-mutate.ts';
 import { random } from './support/mutate.ts';
 import { guarded, OutOfBounds } from './support/parse.ts';
@@ -57,7 +57,7 @@ describe(`${CASES} seeded mutations of valid PNG files (seed ${SEED})`, () => {
   it('end in the original luma or a typed refusal, within the limits, and agree with the other readers', async () => {
     const next = random(SEED);
     const outcomes = new Map<string, number>();
-    const stats = { decodedOriginal: 0, decodedOther: 0, pngjsRefused: 0, libpngRefused: 0, libpngChecked: 0, knownGapReservedBitType: 0, warnedAncillary: 0, slowest: 0 };
+    const stats = { decodedOriginal: 0, decodedOther: 0, pngjsRefused: 0, libpngRefused: 0, libpngChecked: 0,warnedAncillary: 0, slowest: 0 };
     const started = performance.now();
     const libpng = hasLibpng();
     for (let n = 0; n < CASES; n += 1) {
@@ -136,11 +136,6 @@ describe(`${CASES} seeded mutations of valid PNG files (seed ${SEED})`, () => {
       if (libpng) {
         const ref = libpngRead(bytes);
         stats.libpngChecked += 1;
-        if (!ref.ok && hasReservedBitType(bytes)) {
-          // Known gap, pinned in png-differential.test.ts: libpng refuses a chunk type with the reserved bit set; this library skips it.
-          stats.knownGapReservedBitType += 1;
-          continue;
-        }
         if (!ref.ok) {
           stats.libpngRefused += 1;
           throw new Error(`case ${n} (kinds ${mutated.kinds}): this library decodes a file on which libpng fails: ${JSON.stringify(ref.messages)}`);

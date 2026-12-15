@@ -222,15 +222,13 @@ describe('the harness check: planted faults are flagged before a zero is trusted
   });
 });
 
-describe('a known gap between this library and libpng', () => {
-  // libpng refuses a chunk whose type has the reserved bit set (a lower-case third letter); this library skips it as an
-  // unknown ancillary chunk, as the table of the accepted form says ("4 ASCII letters"). Listed here so that a change
-  // in either direction is seen. `it.fails` passes while the files are accepted; it will fail, and should then be
-  // turned into a plain refusal test, when the library refuses them.
-  it.skipIf(!libpng).fails('refuses a file with a chunk type that has the reserved bit set, as libpng does', async () => {
+describe('a chunk type with the reserved bit set', () => {
+  // The case bit of a chunk type's third letter is reserved and must be clear; libpng refuses such a file, and so does
+  // this library, as `DAMAGED` `chunk-type` at the chunk's start.
+  it('is refused, as libpng refuses it', async () => {
     const bytes = png({ w: 4, h: 3, type: 0, before: [chunk('abcD', [1])] });
-    expect(libpngRead(bytes).ok).toBe(false);
     expect(hasReservedBitType(bytes)).toBe(true);
-    await expect(decodePngLuma(bytes)).rejects.toMatchObject({ code: 'DAMAGED' });
+    if (libpng) expect(libpngRead(bytes).ok).toBe(false);
+    await expect(decodePngLuma(bytes)).rejects.toMatchObject({ code: 'DAMAGED', details: { reason: 'chunk-type', offset: 33 } });
   });
 });

@@ -76,6 +76,7 @@ const sections: Record<string, Case[]> = {
     ['a chunk type with a digit', () => base({ before: [chunk('tE1t', [1])] }), D('chunk-type', 33)],
     ['a chunk type with a zero byte', () => base({ before: [chunk('tE\u0000t', [1])] }), D('chunk-type', 33)],
     ['a chunk type with a byte over 127', () => base({ before: [chunk('tEét', [1])] }), D('chunk-type', 33)],
+    ['a chunk type with the reserved bit set (a lower-case third letter)', () => base({ before: [chunk('abcD', [1])] }), D('chunk-type', 33)],
     ['a bad CRC in an ancillary chunk', () => base({ before: [chunk('tEXt', [97, 0, 98], { badCrc: true })] }), D('crc', 33)],
     ['a bad CRC in IHDR', () => concat(SIGNATURE, ihdr(4, 3, 0, { badCrc: true }), ...idats(GOOD_Z), iend()), D('crc', 8)],
     ['a bad CRC in IDAT', () => concat(SIGNATURE, ihdr(4, 3, 0), chunk('IDAT', GOOD_Z, { badCrc: true }), iend()), D('crc', 33)],

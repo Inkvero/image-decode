@@ -153,6 +153,8 @@ export function* parsePng(bytes: Uint8Array, work: Work): Generator<void, PngLay
     work.steps += 8;
     if (chunkLength > MAX_PNG_NUMBER) throw damaged('chunk-length', pos);
     if (!isLetter(bytes[pos + 4]!) || !isLetter(bytes[pos + 5]!) || !isLetter(bytes[pos + 6]!) || !isLetter(bytes[pos + 7]!)) throw damaged('chunk-type', pos);
+    // The third letter's case bit is reserved and must be clear (upper case) in every chunk type the specification allows.
+    if ((bytes[pos + 6]! & 0x20) !== 0) throw damaged('chunk-type', pos);
     const data = pos + 8;
     const end = data + chunkLength;
     if (length - data < chunkLength + 4) throw damaged('truncated', length);

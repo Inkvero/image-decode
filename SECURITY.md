@@ -62,6 +62,9 @@ parser and the decoder run behind proxies that fail the test on any read outside
 
 - *It is not an isolation boundary.* The call runs on the thread that makes it, and its memory is that of the
   process. For hard isolation, run untrusted decodes in a child process with its own memory limit.
+- *Data behind the image.* Up to 15 further complete JPEG images after the first are accepted and never decoded.
+  They can carry any bytes inside their segments and scan data, and a viewer that shows another image of the file
+  shows something this library did not read.
 - *Baseline JPEG and luma only.* Other JPEG processes and formats are refused, not decoded; colour profiles, EXIF
   orientation and thumbnails are not read.
 

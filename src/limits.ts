@@ -39,7 +39,8 @@ export const MAX_HEADER_BYTES = 1_000_000;
 
 /**
  * The most bytes allowed after the end-of-image marker, of any value; they are ignored. Some scanners pad the image
- * to a multiple of 4 bytes; a second image or an appended payload is longer and refused.
+ * to a multiple of 4 bytes; an appended payload is longer and refused, unless it is further complete JPEG images
+ * (`trailing.ts`), after the last of which the same 16 bytes are allowed.
  */
 export const MAX_TRAILING_BYTES = 16;
 

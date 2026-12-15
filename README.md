@@ -85,8 +85,10 @@ Baseline JPEG only, read in one forward pass from `SOI` to `EOI`:
   table (at most 1,020, for a table of 255 everywhere); scanned pages and harsh test patterns (one-pixel
   checkerboards and stripes, noise, at quality 1 to 100) measure up to about 1,140.
 - **Bytes after `EOI`:** at most 16, of any value, which are ignored (some scanners pad the image to a multiple of
-  4 bytes); 17 or more are refused as `trailing-data`, so a second image or an appended payload is never passed
-  over.
+  4 bytes). Up to 15 further complete JPEG images may follow the first, back to back, as phone cameras store an HDR
+  gain map after the photo. Each is checked by its markers up to its own `EOI` and is never decoded, and at most 16
+  bytes may follow the last. Anything else is refused as `trailing-data`, so an appended payload that is not a whole
+  JPEG is never passed over.
 
 ## What it refuses
 
@@ -131,7 +133,7 @@ file: only the fixed words below and numbers (`offset`, `limit`, `value`).
 | | `scan-overrun` | Whole bytes of scan data left after the last block of an interval or of the image. |
 | | `coefficient-overrun` | A run of zeros or a coefficient past the 64 of a block. |
 | | `coefficient-range` | A luma block past the energy bound above. |
-| | `trailing-data` | More than 16 bytes after `EOI`. |
+| | `trailing-data` | More than 16 bytes after `EOI` that are not further whole JPEG images. |
 | `LIMIT_EXCEEDED` | | `details.limit` names the limit (`maxBytes`, `maxPixels`, `maxSide`, `maxSegments`, `maxHeaderBytes`) and `details.value` its value. |
 | `TIMEOUT` | | The time limit passed (`details.limit` `timeoutMs`). |
 | `ABORTED` | | The abort signal fired. |
@@ -153,8 +155,8 @@ the scan data the warning libjpeg-turbo gives on the same file.
 A limit can be lowered, never raised above its hard maximum (`INVALID_ARGUMENT`); `defaultLimits` holds the
 defaults. Fixed caps, not options: at most 256 marker segments and 1,000,000 bytes from `SOI` to the end of the scan
 header (fill bytes included), at most 256 symbols in a Huffman table, table numbers 0 to 3, at most 16 bytes after
-`EOI`. The width and height are checked against `maxSide` and `maxPixels` from the frame header, before anything is
-allocated for the image.
+`EOI`, or after the last of up to 15 further JPEG images. The width and height are checked against `maxSide` and
+`maxPixels` from the frame header, before anything is allocated for the image.
 
 The limits apply to one call. Calls running at the same time share the process: each holds its own output and
 copy of the input, and each takes a slice of about 8 ms between two turns of the event loop, so eight calls at once

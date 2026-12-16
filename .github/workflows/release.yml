@@ -50,12 +50,15 @@ jobs:
         if: steps.release.outputs.release == 'true'
         run: npm ci
 
-      # Same as ci.yml: libjpeg-turbo's cjpeg and djpeg, which the comparison tests use.
+      # Same as ci.yml: libjpeg-turbo's cjpeg and djpeg, which the JPEG comparison
+      # tests use, and libpng with a C compiler for the small reader the PNG
+      # tests compare with (test/support/png-reference.c).
       - name: Test tools
         if: steps.release.outputs.release == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libjpeg-turbo-progs
+          sudo apt-get install -y --no-install-recommends libjpeg-turbo-progs libpng-dev pkg-config build-essential
+          pkg-config --modversion libpng16 zlib
 
       # The timed tests (the `timed` vitest project) are left out here: they ran
       # in CI on the pull request, on the same tree, before the merge. Repeated

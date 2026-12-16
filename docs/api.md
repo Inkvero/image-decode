@@ -1,10 +1,10 @@
 # API
 
 ```ts
-import { decodeJpegLuma, defaultLimits, ImageDecodeError } from '@inkvero/image-decode';
+import { decodeJpegLuma, decodePngLuma, defaultLimits, ImageDecodeError } from '@inkvero/image-decode';
 ```
 
-The package exports three values (`decodeJpegLuma`, `defaultLimits`, `ImageDecodeError`) and these types:
+The package exports four values (`decodeJpegLuma`, `decodePngLuma`, `defaultLimits`, `ImageDecodeError`) and these types:
 `DecodeOptions`, `DecodeLimits`, `LumaImage`, `ImageDecodeErrorCode`, `ImageDecodeErrorDetails`, `UnsupportedReason`,
 `DamagedReason`, `LimitName`. A change to any of them, or to the codes and reasons below, is a change of the API.
 
@@ -35,6 +35,18 @@ signal that is not an `AbortSignal` itself (one made by an `AbortController`, `A
 or `AbortSignal.any()`, whose prototype is `AbortSignal.prototype`; not an object of the same shape, a proxy of a
 signal or an object made with a signal as its prototype) is `INVALID_ARGUMENT`, with `details.path` naming it (for example
 `options.limits.maxPixels`). An already aborted signal rejects with `ABORTED` at once.
+
+## `decodePngLuma(bytes, options?)`
+
+```ts
+function decodePngLuma(bytes: Uint8Array, options?: DecodeOptions): Promise<LumaImage>;
+```
+
+The same arguments, options, result and limits as `decodeJpegLuma`, for a PNG file with 8-bit samples that is not
+interlaced (colour types grey, RGB, palette, grey with alpha, RGBA). Alpha is composited over white, and gamma and
+colour-profile chunks are ignored. A file that does not start with the PNG signature, a JPEG included, is
+`NOT_PNG`. The codes and reasons are listed in the [README](../README.md#png-decodepngluma); `maxChunks` is a
+`LimitName` for PNG files with more than 4,096 chunks.
 
 ## Limits
 
@@ -71,7 +83,7 @@ interface ImageDecodeErrorDetails {
   path?: string;       // INVALID_ARGUMENT
 }
 
-type LimitName = 'maxBytes' | 'maxPixels' | 'maxSide' | 'timeoutMs' | 'maxSegments' | 'maxHeaderBytes';
+type LimitName = 'maxBytes' | 'maxPixels' | 'maxSide' | 'timeoutMs' | 'maxSegments' | 'maxHeaderBytes' | 'maxChunks';
 ```
 
 Details hold numbers and fixed words only, never bytes or text from the file. Messages are fixed text with numbers.
@@ -79,7 +91,8 @@ Details hold numbers and fixed words only, never bytes or text from the file. Me
 | Code | Meaning |
 | --- | --- |
 | `NOT_JPEG` | The input does not start with the start-of-image marker `FF D8`. |
-| `UNSUPPORTED` | A JPEG form this version does not decode; `details.reason` is an `UnsupportedReason`. |
+| `NOT_PNG` | The input does not start with the PNG signature. |
+| `UNSUPPORTED` | A JPEG or PNG form this version does not decode; `details.reason` is an `UnsupportedReason`. |
 | `DAMAGED` | The file breaks the format or the accepted form; `details.reason` is a `DamagedReason`, `details.offset` where. |
 | `LIMIT_EXCEEDED` | A limit or a fixed cap was reached. |
 | `TIMEOUT` | `timeoutMs` passed. |

@@ -1,10 +1,10 @@
 # @inkvero/image-decode
 
-A Node library that decodes untrusted baseline JPEG images to 8-bit luma (one byte per pixel) under fixed limits,
-and refuses every other form by name.
+A Node library that decodes untrusted baseline JPEG images and 8-bit PNG images to 8-bit luma (one byte per pixel)
+under fixed limits, and refuses every other form by name.
 
 It is made for reading what is printed on a scanned page, such as a QR code or a barcode, from images that anyone
-may upload: it reads one strict, common form of JPEG, checks every value before using it, and fails closed.
+may upload: it reads one strict, common form of each format, checks every value before using it, and fails closed.
 
 ```ts
 import { decodeJpegLuma, ImageDecodeError } from '@inkvero/image-decode';
@@ -16,6 +16,23 @@ async function lumaOfScan(bytes: Uint8Array, signal: AbortSignal) {
   } catch (error) {
     // Not a JPEG, a form this version does not read, damaged, over a limit, too slow: no image.
     if (error instanceof ImageDecodeError) return null;
+    throw error;
+  }
+}
+```
+
+For a PNG file, the same call with `decodePngLuma` (there is no sniffing of the format: choose the function that
+matches the file, see [PNG](#png-decodepngluma)):
+
+```ts
+import { decodePngLuma, ImageDecodeError } from '@inkvero/image-decode';
+
+async function lumaOfTicket(bytes: Uint8Array) {
+  try {
+    // A ticket with a QR code, as a PNG: transparent pixels read as white paper.
+    return await decodePngLuma(bytes, { limits: { timeoutMs: 5_000 } });
+  } catch (error) {
+    if (error instanceof ImageDecodeError) return null; // for example NOT_PNG when the file is a JPEG
     throw error;
   }
 }
@@ -59,7 +76,61 @@ tables, restart markers, bytes after `EOI`); 3,000 files of extreme blocks writt
 below; and blocks just inside the bound for every pair of columns and of rows. Each is compared with what `djpeg`
 decodes: a file is either refused here, or decodes to the same luma while `djpeg` decodes it without a warning.
 
-## What version 1 accepts
+## PNG: `decodePngLuma`
+
+`decodePngLuma(bytes, options?)` takes the same arguments and options as `decodeJpegLuma`, resolves to the same
+`{ width, height, data }`, and works under the same limits and the same errors. Everything below that is not said
+to differ is as for JPEG.
+
+**What it accepts.** A PNG file with 8-bit samples, not interlaced, in one of the five colour types: grey, RGB,
+palette (8-bit indexes), grey with alpha, and RGB with alpha (RGBA). Chunks are read from the signature to `IEND`;
+the `IDAT` chunks must follow one another, and at most 16 bytes of any value may come after `IEND` (the JPEG rule,
+without further images). Every chunk's CRC is checked, ancillary chunks included, though their contents are not read.
+
+**How luma is made.** An opaque pixel gives `(19595 R + 38470 G + 7471 B + 32768) >> 16` (the BT.601 weights in
+the fixed-point form libjpeg's encoder uses); a grey pixel gives its own value. **Alpha is composited over white**:
+a transparent pixel is paper, and a half-transparent one lies between its colour and white, rounded once to the
+nearest integer. A `tRNS` chunk is applied the same way: per palette entry, or as the one transparent colour of a
+grey or RGB image. **Gamma and colour-profile chunks (`gAMA`, `sRGB`, `iCCP`, `cHRM` and the like) are ignored**,
+as are `bKGD`, `sBIT`, EXIF orientation and animation chunks: the samples are used as stored.
+
+**No sniffing.** Each function reads its own format only: a JPEG given to `decodePngLuma` is `NOT_PNG`, and a PNG
+given to `decodeJpegLuma` is `NOT_JPEG`.
+
+**What it refuses**, as an `ImageDecodeError` with a `code`, never a partial image:
+
+| Code | `details.reason` | When |
+| --- | --- | --- |
+| `NOT_PNG` | | The input does not start with the PNG signature (`89 50 4E 47 0D 0A 1A 0A`). |
+| `UNSUPPORTED` | `bit-depth` | Samples of 1, 2, 4 or 16 bits. |
+| | `interlace` | An interlaced image (Adam7). |
+| | `critical-chunk` | A critical chunk (upper-case first letter) other than `IHDR`, `PLTE`, `IDAT` and `IEND`. |
+| `DAMAGED` | `truncated` | The data ends before the file does (also: no `IEND`). |
+| | `chunk-length` | A chunk length over 2^31 - 1, or one that does not fit what the chunk holds (`IHDR`, `PLTE`, `tRNS`, `IEND`). |
+| | `chunk-type` | A chunk type that is not four ASCII letters, or whose third letter is lower case (that bit is reserved and must be clear). |
+| | `crc` | A chunk whose CRC does not match its type and data. |
+| | `chunk-order` | Chunks out of order: not `IHDR` first, a second `IHDR`, `PLTE` or `tRNS`, `PLTE` after `tRNS`, `PLTE` after `bKGD` in colour types 2 and 6, either after `IDAT`, or a chunk between two `IDAT` chunks. |
+| | `image-header` | A width or height of 0 or over 2^31 - 1, or a bit depth, colour type, compression, filter or interlace method the format does not define. |
+| | `palette` | A palette image without `PLTE` before its image data, or `PLTE` in a grey image. |
+| | `transparency` | `tRNS` in an image with an alpha channel, with more entries than the palette, or with a value over 255. |
+| | `no-image-data` | No `IDAT` chunk before `IEND`. |
+| | `zlib-header` | Image data that does not start with a zlib header for deflate with a window of at most 32 kB, a correct check and no preset dictionary, or with a window smaller than 32 kB that the whole inflated image (`height × (1 + width × channels)` bytes) does not fit in. |
+| | `image-data` | Image data that zlib does not inflate, or whose checksum (Adler-32) is wrong or missing. |
+| | `image-underrun` | Image data that ends before the image does. |
+| | `image-overrun` | Image data that inflates to more bytes than the image holds. |
+| | `image-data-after-end` | Bytes in the `IDAT` chunks after the end of the zlib stream. |
+| | `filter-type` | A row whose filter type is above 4. |
+| | `palette-index` | A pixel whose palette index is not below the number of palette entries. |
+| | `trailing-data` | More than 16 bytes after `IEND`. |
+| `LIMIT_EXCEEDED` | | `details.limit` names the limit: the JPEG ones that apply (`maxBytes`, `maxPixels`, `maxSide`) or `maxChunks` (more than 4,096 chunks, `IHDR` and `IEND` included). |
+| `TIMEOUT` | | The time limit passed (`details.limit` `timeoutMs`). |
+| `ABORTED` | | The abort signal fired. |
+| `INVALID_ARGUMENT`, `INTERNAL` | | As for JPEG. |
+
+`truncated` and `trailing-data` are shared with JPEG. The first fault met is the one reported: the chunk structure
+in file order first, then the image data.
+
+## What version 1 accepts (JPEG)
 
 Baseline JPEG only, read in one forward pass from `SOI` to `EOI`:
 
@@ -153,7 +224,8 @@ the scan data the warning libjpeg-turbo gives on the same file.
 | `timeoutMs` | 10,000 | 60,000 |
 
 A limit can be lowered, never raised above its hard maximum (`INVALID_ARGUMENT`); `defaultLimits` holds the
-defaults. Fixed caps, not options: at most 256 marker segments and 1,000,000 bytes from `SOI` to the end of the scan
+defaults. The same limits apply to `decodePngLuma`. Fixed caps, not options: for PNG, at most 4,096 chunks
+(`maxChunks`) and at most 16 bytes after `IEND`; for JPEG, at most 256 marker segments and 1,000,000 bytes from `SOI` to the end of the scan
 header (fill bytes included), at most 256 symbols in a Huffman table, table numbers 0 to 3, at most 16 bytes after
 `EOI`, or after the last of up to 15 further JPEG images. The width and height are checked against `maxSide` and
 `maxPixels` from the frame header, before anything is allocated for the image.
@@ -179,8 +251,9 @@ Measured worst cases are in [SECURITY.md](SECURITY.md), which also says how to r
 
 ## What it does not do
 
-- It decodes baseline JPEG only, and only its luma: no colour output, no other JPEG process, no other format.
-- It does not read colour profiles, EXIF orientation or thumbnails; the image is returned as stored.
+- It decodes baseline JPEG and 8-bit non-interlaced PNG only, and only their luma: no colour output, no other JPEG
+  process, no 1-, 2-, 4- or 16-bit PNG, no other format, and no detection of which one a file is.
+- It does not read colour profiles, gamma, EXIF orientation or thumbnails; the image is returned as stored.
 - It does not repair: damaged data is refused, not concealed, even where other decoders show an image.
 - It does not isolate itself: the output takes `width * height` bytes and the call runs on the thread that makes
   it. For hard isolation, run untrusted decodes in a child process with its own memory limit.

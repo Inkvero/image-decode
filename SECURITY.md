@@ -28,6 +28,11 @@ length is checked against the bytes that remain and the caps before it is used; 
 in the file before that value is checked; the width and height are checked against `maxSide` and `maxPixels` before
 the output is allocated. The decoder reads only the scan data the parser delimited.
 
+**PNG.** `decodePngLuma` follows the same principle: one strict form (8-bit, not interlaced), every chunk's length
+and CRC checked before its contents are used, the number of chunks and the bytes after `IEND` capped, the size of
+the image fixed from the header before anything is allocated, and every refusal named
+([README](README.md#png-decodepngluma)).
+
 **What it protects against.**
 
 - *Running out of time.* The time limit (`timeoutMs`, 10 s by default) and the abort signal are checked at least
@@ -44,6 +49,14 @@ the output is allocated. The decoder reads only the scan data the parser delimit
   pixel (libjpeg-turbo's default build, with its SIMD inverse DCT). Luma blocks past an energy bound at which the
   16-bit steps of that SIMD code could overflow are refused (`coefficient-range`): the bound is derived in
   [docs/api.md](docs/api.md#the-energy-bound), and real images stay far below it.
+- *Compression bombs (PNG).* The image data is inflated in pieces of 16,384 bytes, and the size the header
+  declares is the size that is allowed: the count of inflated bytes is checked before any byte of a piece is used,
+  so `decodePngLuma` stops inflating at most 16 KB past the declared size and refuses the file as `DAMAGED`
+  `image-overrun`. It is refused by size, not by time. A 512 MiB bomb in a stream of 521,832 bytes, under a header
+  of 1,000 x 1,000 grey pixels, was refused in 2 to 5 ms, after taking the expected size plus 14,808 bytes from
+  zlib. Under the largest header the limits allow (2,000 x 20,000 RGBA) it was refused in 116 to 190 ms, which
+  includes decoding the rows that header declares. The inflated data of an accepted file is at most 160,020,000
+  bytes (4 bytes for each of 40,000,000 pixels, and a filter byte for each of 20,000 rows).
 - *Leaks of file content.* Errors carry codes, fixed words and numbers only.
 
 Nothing in a file is executed, no file or network access happens, and nothing is written. There are no runtime
@@ -57,6 +70,13 @@ parser and the decoder run behind proxies that fail the test on any read outside
 
 **Known limits.**
 
+- *PNG: memory while the call runs.* What a `decodePngLuma` call **keeps** is the copy of the input (at most
+  20 MB), the result (one byte per pixel, at most 40 MB) and two rows of the image, besides zlib's state of a few
+  hundred kilobytes. Separately, while the call runs, the output pieces of the inflate add to the peak until they
+  are collected: each is a new buffer, freed only when the garbage collector runs, so the peak is higher than what
+  the call keeps. Measured: input + result + 4 MB of array buffers (11 MB of resident memory) for a 9 MP RGBA
+  page, and input + result + 10 MB (13 MB) for a 34.8 MP RGBA page. The bound that the tests check is input +
+  result + 64 MiB.
 - *Calls at the same time share the process.* The limits apply to one call; a caller that decodes several images at
   once bounds the number itself (eight at once kept the event loop waiting about 100 ms in a measurement).
 
@@ -65,13 +85,22 @@ parser and the decoder run behind proxies that fail the test on any read outside
 - *Data behind the image.* Up to 15 further complete JPEG images after the first are accepted and never decoded.
   They can carry any bytes inside their segments and scan data, and a viewer that shows another image of the file
   shows something this library did not read.
-- *Baseline JPEG and luma only.* Other JPEG processes and formats are refused, not decoded; colour profiles, EXIF
-  orientation and thumbnails are not read.
+- *Baseline JPEG, 8-bit PNG and luma only.* Other JPEG processes, other PNG forms (1-, 2-, 4- and 16-bit,
+  interlaced) and other formats are refused, not decoded; gamma and colour profiles, EXIF orientation and
+  thumbnails are not read, and PNG alpha is composited over white.
+
+## Limits for PNG
+
+The same limits as for JPEG apply to each call: 20 MB of input (`maxBytes`), 40 million pixels (`maxPixels`),
+20,000 pixels a side (`maxSide`) and 10 s (`timeoutMs`; 60 s at most). Fixed caps besides: at most 4,096 chunks
+(`maxChunks`, `IHDR` and `IEND` included) and at most 16 bytes after `IEND`. The time limit and the abort signal
+are checked for every 64 kB of chunk data (CRC), before each piece of image data given to zlib, for each piece it
+returns, for every row, and every 10 ms while a call waits for zlib.
 
 ## Measured worst cases
 
 40-million-pixel images (20,000 x 2,000, the default `maxPixels`) in each sampling, decoded under the default
-limits in a fresh Node 26 process on an Apple-silicon laptop, with other work running (load average 9 to 11; on an
+limits in a fresh Node 26 process on an Apple-silicon computer, with other work running (load average 9 to 11; on an
 idle machine the times are lower). "Sparse" files have 2-bit blocks (every block flat: the fewest bytes per
 block); "dense" files have every luma block full of 63 coefficients (the most inverse-transform work), in about
 10 MB. "Memory" is the growth of the resident memory during the call.
@@ -87,6 +116,20 @@ block); "dense" files have every luma block full of 63 coefficients (the most in
 Every file decoded to 40,000,000 bytes of luma. The luma blocks of a 40-million-pixel image are at most 625,000,
 so the inverse-transform work is at most that of the dense rows; the rest of a 20 MB input can only add Huffman
 decoding of chroma blocks, which is cheaper per byte.
+
+PNG files at the default `maxPixels` (20,000 x 2,000) and at the size of an A4 page scanned at 600 dpi (4,960 x
+7,016, 34.8 million pixels), decoded under the default limits in a fresh Node 26 process on an Apple-silicon computer
+(load average 2 to 3), the median of 3 runs. Paeth on every row is the most filter work per pixel; "mixed" uses all
+five filters. The memory the call keeps, and its measured peak, are under "PNG: memory while the call runs" above.
+
+| Image | Input | Time (processor) |
+| --- | --- | --- |
+| 40 MP grey, Paeth | 0.4 MB | 105 ms |
+| 40 MP RGBA, Paeth | 0.9 MB | 456 ms |
+| 34.8 MP grey, Paeth | 0.8 MB | 109 ms |
+| 34.8 MP RGB, Paeth | 1.9 MB | 319 ms |
+| 34.8 MP RGBA, Paeth | 1.9 MB | 435 ms |
+| 34.8 MP RGBA, mixed filters | 2.2 MB | 336 ms |
 
 ## Supported versions
 

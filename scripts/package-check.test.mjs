@@ -32,6 +32,7 @@ const EXPORTS = [
   "LumaImage",
   "UnsupportedReason",
   "decodeJpegLuma",
+  "decodePngLuma",
   "defaultLimits",
 ];
 
@@ -69,6 +70,13 @@ after(() => {
 describe("the packed package", () => {
   it("holds exactly the build, the licence, the notice, the IJG README, the README and package.json", () => {
     assert.deepEqual(tarball.files, [...FILES].sort());
+  });
+
+  it("packs no test file and no fixture (PngSuite stays out of the package)", () => {
+    for (const file of tarball.files) {
+      assert.ok(!/^(test|scripts|plans)\//.test(file), `packed: ${file}`);
+      assert.ok(!/pngsuite|fixtures|\.png$/i.test(file), `packed: ${file}`);
+    }
   });
 
   it("starts its built code with the licence banner, which names both licences", () => {

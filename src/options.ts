@@ -5,7 +5,7 @@ import { types } from 'node:util';
 import { ImageDecodeError } from './errors.ts';
 import { DEFAULT_LIMITS, HARD_LIMITS, type DecodeLimits } from './limits.ts';
 
-/** The options of `decodeJpegLuma`. */
+/** The options of `decodeJpegLuma` and `decodePngLuma`. */
 export interface DecodeOptions {
   /** Lower limits than the defaults; a limit left out keeps its default. */
   limits?: Partial<DecodeLimits>;

@@ -7,9 +7,9 @@ import { isAborted } from './options.ts';
 
 /**
  * The budget of one call: the limits, the time limit and the abort signal. Every loop over the input calls
- * `checkpoint` at least once per bounded slice of work, so no step runs long unchecked. The two counters let
- * the tests show that the work is linear in the size of the input: `steps` counts the bytes the loops visit,
- * `checkpoints` the checks made.
+ * `checkpoint` at least once per bounded slice of work, so no step runs long unchecked. The counters let the tests
+ * show that the work is linear in the size of the input: `steps` counts the bytes the loops visit (for PNG, each
+ * byte of the chunk structure once), `checkpoints` the checks made.
  */
 export class Work {
   readonly limits: DecodeLimits;
@@ -20,6 +20,12 @@ export class Work {
   steps = 0;
   /** Blocks of 8 x 8 coefficients decoded (every component). */
   blocks = 0;
+  /** PNG: inflated bytes taken from zlib. */
+  inflated = 0;
+  /** PNG: rows unfiltered. */
+  rows = 0;
+  /** PNG: checks made by the timer that runs while the call waits on zlib; not in `checkpoints`, as their number depends on timing. */
+  watchdogChecks = 0;
 
   constructor(limits: DecodeLimits, signal: AbortSignal | undefined, now: () => number = () => performance.now()) {
     this.limits = limits;
@@ -31,6 +37,16 @@ export class Work {
   /** Throws `ABORTED` when the signal is aborted and `TIMEOUT` when the time limit has passed. */
   checkpoint(): void {
     this.checkpoints += 1;
+    this.check();
+  }
+
+  /** The same check as `checkpoint`, counted in `watchdogChecks`: for the timer that runs while the call waits on zlib. */
+  watch(): void {
+    this.watchdogChecks += 1;
+    this.check();
+  }
+
+  private check(): void {
     if (this.signal && isAborted(this.signal)) throw new ImageDecodeError('ABORTED', 'the call was aborted');
     if (this.now() - this.started > this.limits.timeoutMs) {
       const value = this.limits.timeoutMs;

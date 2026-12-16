@@ -100,7 +100,7 @@ returns, for every row, and every 10 ms while a call waits for zlib.
 ## Measured worst cases
 
 40-million-pixel images (20,000 x 2,000, the default `maxPixels`) in each sampling, decoded under the default
-limits in a fresh Node 26 process on an Apple-silicon laptop, with other work running (load average 9 to 11; on an
+limits in a fresh Node 26 process on an Apple-silicon computer, with other work running (load average 9 to 11; on an
 idle machine the times are lower). "Sparse" files have 2-bit blocks (every block flat: the fewest bytes per
 block); "dense" files have every luma block full of 63 coefficients (the most inverse-transform work), in about
 10 MB. "Memory" is the growth of the resident memory during the call.
@@ -118,7 +118,7 @@ so the inverse-transform work is at most that of the dense rows; the rest of a 2
 decoding of chroma blocks, which is cheaper per byte.
 
 PNG files at the default `maxPixels` (20,000 x 2,000) and at the size of an A4 page scanned at 600 dpi (4,960 x
-7,016, 34.8 million pixels), decoded under the default limits in a fresh Node 26 process on an Apple-silicon laptop
+7,016, 34.8 million pixels), decoded under the default limits in a fresh Node 26 process on an Apple-silicon computer
 (load average 2 to 3), the median of 3 runs. Paeth on every row is the most filter work per pixel; "mixed" uses all
 five filters. The memory the call keeps, and its measured peak, are under "PNG: memory while the call runs" above.
 
